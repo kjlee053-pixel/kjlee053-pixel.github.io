@@ -1,0 +1,85 @@
+/* 예약 화면 — 홈페이지 첫 화면(한지와 먹)과 같은 색. 문자 링크로 폰에서 열리니 좁은 화면이 먼저다 */
+:root { --paper:#F6F2EA; --paper2:#EEE7DA; --ink:#1A1917; --sub:#615B52; --line:#DCD3C3; --seal:#A8322A; --white:#FFFDF9; }
+* { box-sizing:border-box; }
+html { -webkit-text-size-adjust:100%; }
+body { margin:0; background:var(--paper); color:var(--ink); line-height:1.65; word-break:keep-all;
+       font-family:"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+       -webkit-font-smoothing:antialiased; }
+.serif { font-family:"Noto Serif KR","Nanum Myeongjo",serif; }
+a { color:inherit; }
+.page { max-width:560px; margin:0 auto; padding:0 20px 120px; }
+.page.wide { max-width:960px; }
+.top { display:flex; align-items:center; justify-content:space-between; padding:18px 0; }
+.brand { display:flex; align-items:center; gap:8px; text-decoration:none; font-weight:700; font-size:17px; }
+.brand img { width:28px; height:28px; }
+.pill { font-size:12px; color:var(--sub); border:1px solid var(--line); padding:4px 12px; border-radius:999px; }
+.pill.demo { color:var(--seal); border-color:var(--seal); }
+
+.kicker { display:flex; align-items:center; gap:10px; color:var(--seal); font-weight:600; font-size:13px; letter-spacing:.06em; margin:18px 0 10px; }
+.kicker::before { content:""; width:18px; height:1px; background:var(--seal); }
+h1 { font-size:30px; line-height:1.3; letter-spacing:-.02em; margin:0; font-weight:900; }
+.lead { color:var(--sub); margin:12px 0 0; font-size:15px; }
+
+section.step { padding:26px 0 8px; border-top:1px solid var(--line); margin-top:26px; }
+.step h2 { display:flex; align-items:baseline; gap:10px; font-size:18px; margin:0 0 14px; font-weight:700; }
+.step h2 .no { color:var(--seal); font-size:14px; letter-spacing:.1em; }
+.step h2 .opt { color:var(--sub); font-size:13px; font-weight:500; }
+
+.chips { display:flex; flex-wrap:wrap; gap:8px; }
+.chip { appearance:none; border:1px solid var(--line); background:var(--white); color:var(--ink); font:inherit; font-size:15px;
+        padding:10px 16px; border-radius:6px; cursor:pointer; }
+.chip[aria-pressed="true"] { background:var(--ink); color:var(--paper); border-color:var(--ink); font-weight:600; }
+.chip:disabled { color:#B9AF9E; background:transparent; border-style:dashed; cursor:default; text-decoration:line-through; }
+
+.days { display:flex; gap:8px; overflow-x:auto; padding-bottom:6px; scroll-snap-type:x proximity; -webkit-overflow-scrolling:touch; }
+.day { flex:0 0 auto; width:58px; scroll-snap-align:start; appearance:none; font:inherit; cursor:pointer;
+       border:1px solid var(--line); background:var(--white); border-radius:6px; padding:8px 0; text-align:center; color:var(--ink); }
+.day .w { display:block; font-size:12px; color:var(--sub); }
+.day .n { display:block; font-size:19px; font-weight:700; }
+.day .mo { display:block; font-size:11px; color:var(--sub); }
+.day.sun .w { color:var(--seal); }
+.day[aria-pressed="true"] { background:var(--ink); border-color:var(--ink); color:var(--paper); }
+.day[aria-pressed="true"] .w, .day[aria-pressed="true"] .mo { color:#CFC6B6; }
+.day:disabled { background:transparent; color:#B9AF9E; border-style:dashed; cursor:default; }
+.day:disabled .w { color:#B9AF9E; }
+
+.times { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+.times .chip { padding:10px 0; text-align:center; }
+.hint { color:var(--sub); font-size:14px; margin:6px 0 0; }
+.err { color:var(--seal); font-size:14px; margin:6px 0 0; }
+
+label.f { display:block; margin:0 0 14px; }
+label.f span { display:block; font-size:14px; color:var(--sub); margin-bottom:6px; }
+input[type=text], input[type=tel], textarea, select { width:100%; font:inherit; font-size:16px; color:var(--ink);
+       background:var(--white); border:1px solid var(--line); border-radius:6px; padding:11px 12px; }
+input:focus, textarea:focus, select:focus, .chip:focus-visible, .day:focus-visible, .btn:focus-visible { outline:2px solid var(--ink); outline-offset:1px; }
+textarea { min-height:84px; resize:vertical; }
+.bad { border-color:var(--seal) !important; }
+
+.agree { background:var(--white); border:1px solid var(--line); border-radius:6px; padding:14px; font-size:13px; color:var(--sub); }
+.agree dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:4px 12px; }
+.agree dt { color:var(--ink); font-weight:600; }
+.agree dd { margin:0; }
+.agree label { display:flex; gap:10px; align-items:center; margin-top:12px; padding-top:12px; border-top:1px solid var(--line); color:var(--ink); font-size:15px; font-weight:600; }
+.agree input { width:20px; height:20px; accent-color:var(--ink); }
+
+.bar { position:fixed; left:0; right:0; bottom:0; background:rgba(246,242,234,.96); border-top:1px solid var(--line); padding:12px 20px calc(12px + env(safe-area-inset-bottom)); }
+.bar .in { max-width:520px; margin:0 auto; display:flex; gap:12px; align-items:center; }
+.bar .sum { flex:1; font-size:13px; color:var(--sub); line-height:1.4; }
+.bar .sum b { color:var(--ink); font-size:15px; display:block; }
+.btn { appearance:none; border:0; background:var(--ink); color:var(--paper); font:inherit; font-weight:700; font-size:16px; padding:14px 22px; border-radius:6px; cursor:pointer; white-space:nowrap; }
+.btn:disabled { background:#B9AF9E; cursor:default; }
+.btn.line { background:transparent; color:var(--ink); border:1px solid var(--ink); }
+.btn.small { font-size:14px; padding:8px 14px; font-weight:600; }
+.btn.danger { background:transparent; color:var(--seal); border:1px solid var(--seal); }
+
+.done { text-align:center; padding:40px 0; }
+.done .seal { width:72px; height:72px; margin:0 auto 18px; background:var(--seal); color:#F6E9DF; border-radius:6px; transform:rotate(-6deg);
+              display:grid; place-items:center; font-size:30px; font-weight:700; }
+.receipt { text-align:left; background:var(--white); border:1px solid var(--line); border-radius:6px; padding:6px 18px; margin:24px 0; }
+.receipt div { display:flex; justify-content:space-between; gap:16px; padding:10px 0; border-bottom:1px solid var(--line); font-size:15px; }
+.receipt div:last-child { border-bottom:0; }
+.receipt span { color:var(--sub); }
+.notice { color:var(--sub); font-size:14px; }
+.empty { color:var(--sub); padding:30px 0; text-align:center; }
+footer { color:var(--sub); font-size:13px; padding:30px 0; border-top:1px solid var(--line); margin-top:40px; }

@@ -1,0 +1,178 @@
+// 예약 저장소. 실제는 Firestore(KJ 만세력과 같은 Firebase 프로젝트), ?demo=1 이면 저장하지 않는 시험용.
+//
+// Firestore 구조 — 규칙은 KJfortune-android 저장소의 firestore.rules
+//   booking_settings/public   여는 시간·상담 종류 등. 누구나 읽고 관리자만 쓴다
+//   booking_slots/{YYYYMMDD-HHMM}  찬 칸. { bookingId, day } 또는 관리자가 막은 { blocked:true, day }. 누구나 읽는다
+//                                   (이름·연락처는 없다). 문서 id 가 칸이라 같은 칸에 두 예약이 들어갈 수 없다
+//   bookings/{id}              예약 내용. 손님은 새로 쓰기만, 읽기·고치기·지우기는 관리자만
+//   booking_busy/public        숙소(마음엔뜰) 손님이 머무는 날 { days:[YYYYMMDD], report, updatedAt }. 서버(functions/booking_ical)가 쓴다
+//   booking_private/ical       숙소 달력 iCal 링크 { urls, blockCheckout }. 관리자만
+import { FIREBASE, DEFAULTS } from './config.js';
+
+export const configured = !!(FIREBASE.apiKey && FIREBASE.projectId);
+const SDK = 'https://www.gstatic.com/firebasejs/10.14.1/';
+
+export function mergeSettings(s) {
+  const out = { ...DEFAULTS, ...(s || {}) };
+  out.weekly = { ...DEFAULTS.weekly, ...((s && s.weekly) || {}) };
+  return out;
+}
+
+export async function openStore(demo) {
+  if (demo) return demoStore();
+  if (!configured) return null;
+  return fireStore();
+}
+
+async function fireStore() {
+  const app = await import(SDK + 'firebase-app.js');
+  const fs = await import(SDK + 'firebase-firestore.js');
+  const fa = initApp(app);
+  const db = fs.getFirestore(fa);
+  const SET = fs.doc(db, 'booking_settings', 'public');
+  const BUSY = fs.doc(db, 'booking_busy', 'public');
+  const ICAL = fs.doc(db, 'booking_private', 'ical');
+  const slotsCol = fs.collection(db, 'booking_slots');
+  const bookCol = fs.collection(db, 'bookings');
+  const takenFrom = (snap) => new Set(snap.docs.map((d) => d.id));
+  const rangeQ = (a, b) => fs.query(slotsCol, fs.where(fs.documentId(), '>=', a + '-0000'), fs.where(fs.documentId(), '<=', b + '-2359'));
+
+  const st = {
+    demo: false,
+    async settings() { const s = await fs.getDoc(SET); return mergeSettings(s.exists() ? s.data() : null); },
+    async taken(fromYmd, toYmd) { return takenFrom(await fs.getDocs(rangeQ(fromYmd, toYmd))); },
+    async busy() { const s = await fs.getDoc(BUSY); return new Set(s.exists() ? s.data().days || [] : []); },
+    // 칸과 예약을 한 번에 쓴다. 칸이 이미 있으면 규칙이 막아 permission-denied → 'taken'
+    async book(data) {
+      const ref = fs.doc(bookCol);
+      const b = fs.writeBatch(db);
+      b.set(fs.doc(slotsCol, data.slot), { bookingId: ref.id, day: data.day });
+      const { atMs, ...rest } = data;
+      b.set(ref, { ...rest, at: fs.Timestamp.fromMillis(atMs), status: 'new', createdAt: fs.serverTimestamp() });
+      try { await b.commit(); } catch (e) {
+        if (e && e.code === 'permission-denied') throw new Error('taken');
+        throw e;
+      }
+      return ref.id;
+    },
+  };
+
+  // 관리 화면만 쓰는 것 — 로그인 모듈은 이때 불러온다
+  st.admin = async () => {
+    const au = await import(SDK + 'firebase-auth.js');
+    const auth = au.getAuth(fa);
+    const toB = (d) => { const v = d.data(); return { id: d.id, ...v, atMs: v.at ? v.at.toMillis() : 0 }; };
+    return {
+      onUser(cb) { return au.onAuthStateChanged(auth, (u) => cb(u ? { uid: u.uid, email: u.email } : null)); },
+      signIn() { return au.signInWithPopup(auth, new au.GoogleAuthProvider()); },
+      signOut() { return au.signOut(auth); },
+      watchBookings(fromMs, cb, onErr) {
+        const q = fs.query(bookCol, fs.where('at', '>=', fs.Timestamp.fromMillis(fromMs)), fs.orderBy('at'));
+        return fs.onSnapshot(q, (s) => cb(s.docs.map(toB)), onErr);
+      },
+      watchSlots(fromYmd, toYmd, cb, onErr) {
+        return fs.onSnapshot(rangeQ(fromYmd, toYmd), (s) => cb(new Map(s.docs.map((d) => [d.id, d.data()]))), onErr);
+      },
+      setStatus(id, status) { return fs.updateDoc(fs.doc(bookCol, id), { status }); },
+      async cancel(bk) {
+        const b = fs.writeBatch(db);
+        b.delete(fs.doc(bookCol, bk.id));
+        const sref = fs.doc(slotsCol, bk.slot);
+        const s = await fs.getDoc(sref);
+        if (s.exists() && s.data().bookingId === bk.id) b.delete(sref);
+        await b.commit();
+      },
+      block(id) { return fs.setDoc(fs.doc(slotsCol, id), { blocked: true, day: id.slice(0, 8) }); },
+      unblock(id) { return fs.deleteDoc(fs.doc(slotsCol, id)); },
+      saveSettings(s) { return fs.setDoc(SET, s); },
+      watchBusy(cb, onErr) { return fs.onSnapshot(BUSY, (s) => cb(s.exists() ? s.data() : {}), onErr); },
+      async ical() { const s = await fs.getDoc(ICAL); return s.exists() ? s.data() : { urls: [], blockCheckout: true }; },
+      saveIcal(v) { return fs.setDoc(ICAL, v); },
+      // 상담일이 keepDays 넘게 지난 예약과 그 칸을 지운다. 지운 수를 돌려준다
+      async purge(beforeMs) {
+        const s = await fs.getDocs(fs.query(bookCol, fs.where('at', '<', fs.Timestamp.fromMillis(beforeMs))));
+        let n = 0;
+        for (let i = 0; i < s.docs.length; i += 200) {
+          const b = fs.writeBatch(db);
+          for (const d of s.docs.slice(i, i + 200)) {
+            b.delete(d.ref);
+            const slot = d.data().slot;
+            if (slot) b.delete(fs.doc(slotsCol, slot));
+            n++;
+          }
+          await b.commit();
+        }
+        return n;
+      },
+    };
+  };
+  return st;
+}
+
+function initApp(app) {
+  return app.getApps().length ? app.getApp() : app.initializeApp(FIREBASE);
+}
+
+// ── 시험용: 저장하지 않고 이 탭 안에서만 ──
+function demoStore() {
+  const now = Date.now();
+  const slots = new Map();
+  const books = new Map();
+  let settings = mergeSettings(null);
+  let seq = 0;
+  const listeners = new Set();
+  const fire = () => listeners.forEach((f) => f());
+  // 보기 좋게 몇 칸을 미리 채워 둔다
+  const kst = new Date(now + 9 * 3600e3);
+  const base = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate()) - 9 * 3600e3;
+  const ymdAt = (ms) => { const t = new Date(ms + 9 * 3600e3); return `${t.getUTCFullYear()}${String(t.getUTCMonth() + 1).padStart(2, '0')}${String(t.getUTCDate()).padStart(2, '0')}`; };
+  const sample = [[1, '14:00', '사주', '전화 상담', '예시A', '010-1234-5678', '1990.03.15 양력 오전 7시', '이직운이 궁금해요'],
+                  [1, '16:00', '타로', '방문 상담', '예시B', '010-2222-3333', '', ''],
+                  [2, '10:00', '작명', '방문 상담', '예시C', '010-4444-5555', '2026.12.01 양력 오후 3시 20분', '아기 이름']];
+  for (const [dd, hhmm, type, method, name, phone, birth, memo] of sample) {
+    const ymd = ymdAt(base + dd * 864e5 + 12 * 3600e3);
+    const id = 'demo' + (++seq);
+    const slot = `${ymd}-${hhmm.replace(':', '')}`;
+    const at = base + dd * 864e5 + (+hhmm.slice(0, 2)) * 3600e3;
+    slots.set(slot, { bookingId: id, day: ymd });
+    books.set(id, { id, slot, day: ymd, time: hhmm, atMs: at, type, method, name, phone, birth, memo, src: 'sms', status: dd === 1 ? 'ok' : 'new' });
+  }
+  const sorted = () => [...books.values()].sort((a, b) => a.atMs - b.atMs);
+  // 시험용 숙소 손님: 사흘 뒤 하루 머묾
+  let busy = { days: [ymdAt(base + 3 * 864e5 + 12 * 3600e3), ymdAt(base + 4 * 864e5 + 12 * 3600e3)], report: [{ n: 1, ok: true, days: 2 }], updatedAt: '시험용' };
+  let ical = { urls: ['https://www.airbnb.co.kr/calendar/ical/시험용.ics'], blockCheckout: true };
+  const st = {
+    demo: true,
+    async settings() { return settings; },
+    async taken() { return new Set(slots.keys()); },
+    async busy() { return new Set(busy.days); },
+    async book(data) {
+      if (slots.has(data.slot)) throw new Error('taken');
+      const id = 'demo' + (++seq);
+      slots.set(data.slot, { bookingId: id, day: data.day });
+      books.set(id, { id, ...data, status: 'new' });
+      fire();
+      return id;
+    },
+  };
+  st.admin = async () => {
+    let user = null; let userCb = () => {};
+    return {
+      onUser(cb) { userCb = cb; cb(user); return () => {}; },
+      async signIn() { user = { uid: 'demo-admin', email: '시험용' }; userCb(user); },
+      async signOut() { user = null; userCb(null); },
+      watchBookings(fromMs, cb) { const f = () => cb(sorted().filter((b) => b.atMs >= fromMs)); listeners.add(f); f(); return () => listeners.delete(f); },
+      watchSlots(a, b, cb) { const f = () => cb(new Map(slots)); listeners.add(f); f(); return () => listeners.delete(f); },
+      async setStatus(id, status) { books.get(id).status = status; fire(); },
+      async cancel(bk) { books.delete(bk.id); if (slots.get(bk.slot)?.bookingId === bk.id) slots.delete(bk.slot); fire(); },
+      async block(id) { slots.set(id, { blocked: true, day: id.slice(0, 8) }); fire(); },
+      async unblock(id) { slots.delete(id); fire(); },
+      async saveSettings(s) { settings = mergeSettings(s); fire(); },
+      watchBusy(cb) { const f = () => cb(busy); listeners.add(f); f(); return () => listeners.delete(f); },
+      async ical() { return ical; },
+      async saveIcal(v) { ical = v; busy = { ...busy, report: v.urls.map((u, i) => ({ n: i + 1, ok: true, days: busy.days.length })) }; fire(); },
+      async purge(beforeMs) { let n = 0; for (const b of sorted()) if (b.atMs < beforeMs) { books.delete(b.id); slots.delete(b.slot); n++; } fire(); return n; },
+    };
+  };
+  return st;
+}

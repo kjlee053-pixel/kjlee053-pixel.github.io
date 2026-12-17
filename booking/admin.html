@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>예약 관리 | 케이제이포춘</title>
+<meta name="theme-color" content="#F6F2EA">
+<link rel="icon" type="image/png" href="../assets/favicon-64.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+  .tabs { display:flex; gap:0; border-bottom:1px solid var(--ink); margin:20px 0 0; }
+  .tabs button { appearance:none; background:none; border:0; font:inherit; font-size:16px; padding:10px 16px; cursor:pointer; color:var(--sub); border-bottom:3px solid transparent; margin-bottom:-2px; }
+  .tabs button[aria-selected="true"] { color:var(--ink); font-weight:700; border-color:var(--seal); }
+  .dayhead { font-weight:700; margin:26px 0 6px; display:flex; gap:10px; align-items:baseline; }
+  .dayhead small { color:var(--sub); font-weight:500; }
+  .bk { background:var(--white); border:1px solid var(--line); border-radius:6px; padding:14px 16px; margin:8px 0; display:grid; grid-template-columns:84px 1fr auto; gap:6px 14px; align-items:start; }
+  .bk .t { font-weight:700; font-size:17px; }
+  .bk .who { font-weight:700; }
+  .bk .meta { color:var(--sub); font-size:14px; }
+  .bk .memo { font-size:14px; white-space:pre-wrap; margin-top:4px; }
+  .bk .act { display:flex; flex-direction:column; gap:6px; }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); margin-left:6px; color:var(--sub); font-weight:500; }
+  .tag.new { border-color:var(--seal); color:var(--seal); }
+  .tag.ok { border-color:var(--ink); color:var(--ink); }
+  .grid7 { display:grid; grid-template-columns:44px 1fr; gap:8px 10px; align-items:center; }
+  .grid7 b { font-size:15px; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+  .blockgrid .chip.blocked { background:var(--paper2); border-color:var(--sub); color:var(--sub); }
+  .blockgrid .chip.booked { border-color:var(--ink); color:var(--ink); background:var(--paper2); cursor:default; }
+  .linkbox { display:flex; gap:8px; } .linkbox input { flex:1; }
+  @media (max-width:560px) { .bk { grid-template-columns:1fr; } .bk .act { flex-direction:row; flex-wrap:wrap; } .row2 { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="page wide">
+  <header class="top">
+    <a class="brand serif" href="./"><img src="../assets/emblem.png" alt="">예약 관리</a>
+    <span class="pill" id="mode">관리자</span>
+  </header>
+  <main id="app"><p class="empty">불러오는 중이에요…</p></main>
+</div>
+<script type="module" src="admin.js"></script>
+</body>
+</html>
