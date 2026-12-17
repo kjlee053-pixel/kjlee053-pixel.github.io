@@ -6,7 +6,7 @@
 //                                   (이름·연락처는 없다). 문서 id 가 칸이라 같은 칸에 두 예약이 들어갈 수 없다
 //   bookings/{id}              예약 내용. 손님은 새로 쓰기만, 읽기·고치기·지우기는 관리자만
 //   booking_busy/public        숙소(마음엔뜰) 손님이 머무는 날 { days:[YYYYMMDD], report, updatedAt }. 서버(functions/booking_ical)가 쓴다
-//   booking_private/ical       숙소 달력 iCal 링크 { urls, blockCheckout }. 관리자만
+//   booking_private/ical       숙소 달력 iCal 링크 { urls(숙박 사이트), calendarUrls(어머님 구글 캘린더), blockCheckout }. 관리자만
 import { FIREBASE, DEFAULTS } from './config.js';
 
 export const configured = !!(FIREBASE.apiKey && FIREBASE.projectId);
@@ -86,7 +86,7 @@ async function fireStore() {
       unblock(id) { return fs.deleteDoc(fs.doc(slotsCol, id)); },
       saveSettings(s) { return fs.setDoc(SET, s); },
       watchBusy(cb, onErr) { return fs.onSnapshot(BUSY, (s) => cb(s.exists() ? s.data() : {}), onErr); },
-      async ical() { const s = await fs.getDoc(ICAL); return s.exists() ? s.data() : { urls: [], blockCheckout: true }; },
+      async ical() { const s = await fs.getDoc(ICAL); return s.exists() ? s.data() : { urls: [], calendarUrls: [], blockCheckout: true }; },
       saveIcal(v) { return fs.setDoc(ICAL, v); },
       // 상담일이 keepDays 넘게 지난 예약과 그 칸을 지운다. 지운 수를 돌려준다
       async purge(beforeMs) {
@@ -140,7 +140,7 @@ function demoStore() {
   const sorted = () => [...books.values()].sort((a, b) => a.atMs - b.atMs);
   // 시험용 숙소 손님: 사흘 뒤 하루 머묾
   let busy = { days: [ymdAt(base + 3 * 864e5 + 12 * 3600e3), ymdAt(base + 4 * 864e5 + 12 * 3600e3)], report: [{ n: 1, ok: true, days: 2 }], updatedAt: '시험용' };
-  let ical = { urls: ['https://www.airbnb.co.kr/calendar/ical/시험용.ics'], blockCheckout: true };
+  let ical = { urls: ['https://www.airbnb.co.kr/calendar/ical/시험용.ics'], calendarUrls: [], blockCheckout: true };
   const st = {
     demo: true,
     async settings() { return settings; },
@@ -170,7 +170,7 @@ function demoStore() {
       async saveSettings(s) { settings = mergeSettings(s); fire(); },
       watchBusy(cb) { const f = () => cb(busy); listeners.add(f); f(); return () => listeners.delete(f); },
       async ical() { return ical; },
-      async saveIcal(v) { ical = v; busy = { ...busy, report: v.urls.map((u, i) => ({ n: i + 1, ok: true, days: busy.days.length })) }; fire(); },
+      async saveIcal(v) { ical = v; const all = [...v.urls.map(() => 'stay'), ...(v.calendarUrls || []).map(() => 'calendar')]; busy = { ...busy, report: all.map((kind, i) => ({ n: i + 1, kind, ok: true, days: busy.days.length })) }; fire(); },
       async purge(beforeMs) { let n = 0; for (const b of sorted()) if (b.atMs < beforeMs) { books.delete(b.id); slots.delete(b.slot); n++; } fire(); return n; },
     };
   };

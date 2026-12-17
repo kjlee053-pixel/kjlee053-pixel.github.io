@@ -196,28 +196,36 @@ function settingsView() {
 function icalSection() {
   const box = h('div', { style: 'border-top:1px solid var(--line);margin-top:30px;padding-top:20px' },
     h('p', { style: 'font-weight:700;margin:0 0 4px' }, '숙소 예약 달력 (마음엔뜰)'));
+  // 첫 줄은 구글 캘린더 — 어머님이 숙소 예약을 적으시는 곳(2026-12-17 사용자). 적힌 날만 막는다
   if (!icalCfg) {
     adm.ical().then((v) => { icalCfg = v; render(); }).catch((e) => { box.append(h('p', { class: 'err' }, '불러오지 못했어요. ' + e.message)); });
     return box;
   }
-  const ta = h('textarea', { placeholder: 'https://www.airbnb.co.kr/calendar/ical/….ics', style: 'min-height:90px;font-size:14px' }, icalCfg.urls.join('\n'));
+  const gta = h('textarea', { placeholder: 'https://calendar.google.com/calendar/ical/…/private-…/basic.ics', style: 'min-height:70px;font-size:14px' }, (icalCfg.calendarUrls || []).join('\n'));
+  const ta = h('textarea', { placeholder: 'https://www.airbnb.co.kr/calendar/ical/….ics', style: 'min-height:70px;font-size:14px' }, (icalCfg.urls || []).join('\n'));
   const cb = h('input', { type: 'checkbox', checked: icalCfg.blockCheckout !== false, style: 'width:18px;height:18px;accent-color:var(--ink)' });
   const rep = busyInfo.report || [];
   const msg = h('p', { class: icalMsg.startsWith('저장했어요') ? 'hint' : 'err' }, icalMsg);
   box.append(
-    h('p', { class: 'hint', style: 'margin:0 0 10px' }, '에어비앤비처럼 달력 내보내기(iCal) 링크를 주는 곳의 링크를 한 줄에 하나씩 넣어요. 서버가 30분마다 읽어 손님이 머무는 날을 예약 화면에서 회색으로 막아요. 링크가 없는 곳의 예약은 위 쉬는 날에 적어 주세요.'),
+    h('p', { class: 'hint', style: 'margin:0 0 14px' }, '넣은 링크를 서버가 30분마다 읽어, 숙소에 손님이 있는 날을 예약 화면에서 회색으로 막아요. 링크가 없는 곳의 예약은 위 쉬는 날에 적어 주세요.'),
+    h('p', { style: 'font-weight:600;margin:0 0 4px;font-size:15px' }, '어머님 구글 캘린더'),
+    h('p', { class: 'hint', style: 'margin:0 0 8px' }, '일정이 적힌 날만 막아요. 구글 캘린더(컴퓨터) → 설정 → 왼쪽에서 그 캘린더 → 캘린더 통합 → \'iCal 형식의 비공개 주소\'를 복사해 넣어요. 개인 일정이 섞이지 않게 \'마음엔뜰 예약\' 캘린더를 따로 두시면 좋아요.'),
+    gta,
+    h('p', { style: 'font-weight:600;margin:16px 0 4px;font-size:15px' }, '숙박 사이트 달력 (에어비앤비 등)'),
+    h('p', { class: 'hint', style: 'margin:0 0 8px' }, '체크인 날부터 막아요. 한 줄에 하나씩 넣어요.'),
     ta,
-    h('label', { style: 'display:flex;gap:8px;align-items:center;margin:10px 0;font-size:15px' }, cb, '체크아웃 날도 막기'),
+    h('label', { style: 'display:flex;gap:8px;align-items:center;margin:10px 0;font-size:15px' }, cb, '에어비앤비 등은 체크아웃 날도 막기'),
     h('button', { class: 'btn small', on: { click: async () => {
-      const urls = ta.value.split('\n').map((x) => x.trim()).filter(Boolean);
-      const bad = urls.find((u) => !/^https?:\/\//.test(u));
+      const lines = (el) => el.value.split('\n').map((x) => x.trim()).filter(Boolean);
+      const urls = lines(ta), calendarUrls = lines(gta);
+      const bad = [...urls, ...calendarUrls].find((u) => !/^https?:\/\//.test(u));
       if (bad) { icalMsg = `'${bad.slice(0, 40)}' 는 링크가 아니에요`; render(); return; }
-      try { await adm.saveIcal({ urls: urls.slice(0, 10), blockCheckout: cb.checked }); icalCfg = null; icalMsg = '저장했어요. 1~2분 안에 아래에 반영돼요.'; }
+      try { await adm.saveIcal({ urls: urls.slice(0, 10), calendarUrls: calendarUrls.slice(0, 10), blockCheckout: cb.checked }); icalCfg = null; icalMsg = '저장했어요. 1~2분 안에 아래에 반영돼요.'; }
       catch (e) { icalMsg = '저장하지 못했어요. ' + e.message; }
       render();
     } } }, '달력 링크 저장'), msg,
     h('p', { class: 'hint' }, busyInfo.updatedAt ? `마지막으로 읽은 때 ${busyInfo.updatedAt.replace('T', ' ').slice(0, 16)} · 막힌 날 ${(busyInfo.days || []).length}일` : '아직 읽은 적이 없어요.'),
-    ...rep.map((r) => h('p', { class: r.ok ? 'hint' : 'err', style: 'margin:2px 0' }, `${r.n}번 링크 — ${r.ok ? `읽었어요 (${r.days}일)` : `읽지 못했어요 (${r.error}) · 지난번 날짜를 그대로 막아 둬요`}`)));
+    ...rep.map((r) => h('p', { class: r.ok ? 'hint' : 'err', style: 'margin:2px 0' }, `${r.kind === 'calendar' ? '구글 캘린더' : '숙박 사이트'} ${rep.filter((x) => x.kind === r.kind && x.n <= r.n).length}번 — ${r.ok ? `읽었어요 (${r.days}일)` : `읽지 못했어요 (${r.error}) · 지난번 날짜를 그대로 막아 둬요`}`)));
   return box;
 }
 
