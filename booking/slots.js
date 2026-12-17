@@ -104,6 +104,7 @@ export function makeBooking(form, slot, settings) {
   if (!slot || slot.state !== 'free') err.push('slot');
   if (!form.agree) err.push('agree');
   const birth = String(form.birth || '').trim().slice(0, LIMIT.birth);
+  if (!birth && (settings.birthRequired || []).includes(form.type)) err.push('birth');
   const memo = String(form.memo || '').trim().slice(0, LIMIT.memo);
   if (err.length) return { err: [...new Set(err)] };
   return { data: {

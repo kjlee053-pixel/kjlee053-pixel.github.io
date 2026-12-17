@@ -56,6 +56,12 @@ function notReady() {
     h('p', { class: 'lead' }, '곧 이 화면에서 예약하실 수 있어요. 그 전에는 문자로 원하시는 날과 시간을 알려 주세요.'));
 }
 
+// '사주, 자미두수, 작명시 필수' — 관리 화면에서 상담 종류를 바꾸면 따라 바뀐다
+function birthNote() {
+  const req = (settings.birthRequired || []).filter((t) => settings.types.includes(t));
+  return req.length ? `${req.join(', ')}시 필수` : '선택';
+}
+
 function chipRow(list, cur, set, errKey) {
   return h('div', { class: 'chips' }, list.map((v) =>
     h('button', { type: 'button', class: 'chip', 'aria-pressed': String(cur === v), on: { click: () => { set(v); errs.delete(errKey); render(); } } }, v)));
@@ -93,7 +99,7 @@ function draw() {
 
   const keepYear = Math.max(1, Math.round(settings.keepDays / 365));
   app.replaceChildren(
-    h('p', { class: 'kicker' }, '사주 · 자미두수 · 타로 · 작명'),
+    h('p', { class: 'kicker' }, '사주 · 자미두수 · 궁합 · 타로 · 작명'),
     h('h1', { class: 'serif' }, '상담 예약'),
     h('p', { class: 'lead' }, '원하시는 상담과 날, 시간을 골라 주세요. 예약하시면 확인한 뒤 연락드려요.'),
 
@@ -105,7 +111,7 @@ function draw() {
       chipRow(settings.methods, f.method, (v) => (f.method = v), 'method'),
       errs.has('method') && h('p', { class: 'err' }, '상담 방식을 골라 주세요.')),
 
-    h('section', { class: 'step' }, h('h2', {}, h('span', { class: 'no serif' }, '三'), '날과 시간'),
+    h('section', { class: 'step' }, h('h2', {}, h('span', { class: 'no serif' }, '三'), '예약 시간'),
       dayRow,
       f.day && h('p', { class: 'hint', style: 'margin:12px 0 10px;color:var(--ink);font-weight:600' }, dayLabel(f.day)),
       timeBox,
@@ -116,7 +122,8 @@ function draw() {
       errs.has('name') && h('p', { class: 'err', style: 'margin:-8px 0 12px' }, '이름을 적어 주세요.'),
       h('label', { class: 'f' }, h('span', {}, '휴대폰 번호'), input('phone', 'tel', '010-0000-0000', { maxlength: 13, autocomplete: 'tel', inputmode: 'tel' })),
       errs.has('phone') && h('p', { class: 'err', style: 'margin:-8px 0 12px' }, '연락드릴 번호를 확인해 주세요.'),
-      h('label', { class: 'f' }, h('span', {}, '생년월일시 (선택)'), input('birth', 'text', '예) 1990.03.15 양력 오전 7시', { maxlength: 40 })),
+      h('label', { class: 'f' }, h('span', {}, `생년월일시 (${birthNote()})`), input('birth', 'text', '예) 1990.03.15 양력 오전 7시', { maxlength: 40 })),
+      errs.has('birth') && h('p', { class: 'err', style: 'margin:-8px 0 12px' }, `${f.type} 상담은 생년월일시가 있어야 준비할 수 있어요.`),
       h('label', { class: 'f' }, h('span', {}, '남기실 말 (선택)'),
         h('textarea', { maxlength: 300, placeholder: '궁금한 점을 미리 적어 주시면 준비해 둘게요.', on: { input: (e) => { f.memo = e.target.value; } } }, f.memo))),
 
