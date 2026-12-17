@@ -10,7 +10,7 @@ export const FIREBASE = {
 // App Check — 이 프로젝트의 Firestore 는 App Check 가 '적용됨'이라, 등록된 앱의 요청만 받는다(KJ 만세력 앱 보호).
 // Firebase 콘솔 → App Check → 앱 → 웹 앱에 reCAPTCHA Enterprise 사이트 키를 등록하고 같은 키를 여기에 넣는다.
 // 사이트 키는 공개되는 값이다. 비어 있으면 App Check 없이 요청해 Firestore 가 모두 막는다.
-export const APPCHECK_SITE_KEY = '';
+export const APPCHECK_SITE_KEY = '6Le46UkuAAAAAMdWFHKw5Cj2K6jp_Ze39WIGin9z';
 
 // 관리 화면에서 아직 한 번도 저장하지 않았을 때 쓰는 값. 관리 화면 '설정'에서 저장하면 그 값이 앞선다.
 export const DEFAULTS = {
