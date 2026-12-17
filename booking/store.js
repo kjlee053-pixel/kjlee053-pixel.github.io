@@ -6,6 +6,7 @@
 //                                   (이름·연락처는 없다). 문서 id 가 칸이라 같은 칸에 두 예약이 들어갈 수 없다
 //   bookings/{id}              예약 내용. 손님은 새로 쓰기만, 읽기·고치기·지우기는 관리자만
 //   booking_busy/public        숙소(마음엔뜰) 손님이 머무는 날 { days:[YYYYMMDD], report, updatedAt }. 서버(functions/booking_ical)가 쓴다
+//   booking_private/gcal       상담 일정을 적을 구글 캘린더 { calendarId }, gcal_status 는 서버가 적는 연결 결과. 관리자만
 //   booking_private/ical       숙소 달력 iCal 링크 { urls(숙박 사이트), calendarUrls(어머님 구글 캘린더), blockCheckout }. 관리자만
 import { FIREBASE, DEFAULTS } from './config.js';
 
@@ -32,6 +33,8 @@ async function fireStore() {
   const SET = fs.doc(db, 'booking_settings', 'public');
   const BUSY = fs.doc(db, 'booking_busy', 'public');
   const ICAL = fs.doc(db, 'booking_private', 'ical');
+  const GCAL = fs.doc(db, 'booking_private', 'gcal');
+  const GCAL_ST = fs.doc(db, 'booking_private', 'gcal_status');
   const slotsCol = fs.collection(db, 'booking_slots');
   const bookCol = fs.collection(db, 'bookings');
   const takenFrom = (snap) => new Set(snap.docs.map((d) => d.id));
@@ -88,6 +91,10 @@ async function fireStore() {
       watchBusy(cb, onErr) { return fs.onSnapshot(BUSY, (s) => cb(s.exists() ? s.data() : {}), onErr); },
       async ical() { const s = await fs.getDoc(ICAL); return s.exists() ? s.data() : { urls: [], calendarUrls: [], blockCheckout: true }; },
       saveIcal(v) { return fs.setDoc(ICAL, v); },
+      // 상담 일정을 적을 사장님 구글 캘린더 — 서버(functions/booking_gcal)가 예약마다 일정을 만든다
+      async gcal() { const s = await fs.getDoc(GCAL); return s.exists() ? s.data().calendarId || '' : ''; },
+      saveGcal(calendarId) { return fs.setDoc(GCAL, { calendarId }); },
+      watchGcalStatus(cb, onErr) { return fs.onSnapshot(GCAL_ST, (s) => cb(s.exists() ? s.data() : {}), onErr); },
       // 상담일이 keepDays 넘게 지난 예약과 그 칸을 지운다. 지운 수를 돌려준다
       async purge(beforeMs) {
         const s = await fs.getDocs(fs.query(bookCol, fs.where('at', '<', fs.Timestamp.fromMillis(beforeMs))));
@@ -140,6 +147,7 @@ function demoStore() {
   const sorted = () => [...books.values()].sort((a, b) => a.atMs - b.atMs);
   // 시험용 숙소 손님: 사흘 뒤 하루 머묾
   let busy = { days: [ymdAt(base + 3 * 864e5 + 12 * 3600e3), ymdAt(base + 4 * 864e5 + 12 * 3600e3)], report: [{ n: 1, ok: true, days: 2 }], updatedAt: '시험용' };
+  let gcalId = '', gcalSt = { account: 'server-account@example.iam.gserviceaccount.com' };
   let ical = { urls: ['https://www.airbnb.co.kr/calendar/ical/시험용.ics'], calendarUrls: [], blockCheckout: true };
   const st = {
     demo: true,
@@ -170,6 +178,9 @@ function demoStore() {
       async saveSettings(s) { settings = mergeSettings(s); fire(); },
       watchBusy(cb) { const f = () => cb(busy); listeners.add(f); f(); return () => listeners.delete(f); },
       async ical() { return ical; },
+      async gcal() { return gcalId; },
+      async saveGcal(v) { gcalId = v; gcalSt = { ok: !!v, note: v ? '캘린더에 연결됐어요' : '캘린더 ID 가 비어 있어요', account: 'server-account@example.iam.gserviceaccount.com', at: '시험용' }; fire(); },
+      watchGcalStatus(cb) { const f = () => cb(gcalSt); listeners.add(f); f(); return () => listeners.delete(f); },
       async saveIcal(v) { ical = v; const all = [...v.urls.map(() => 'stay'), ...(v.calendarUrls || []).map(() => 'calendar')]; busy = { ...busy, report: all.map((kind, i) => ({ n: i + 1, kind, ok: true, days: busy.days.length })) }; fire(); },
       async purge(beforeMs) { let n = 0; for (const b of sorted()) if (b.atMs < beforeMs) { books.delete(b.id); slots.delete(b.slot); n++; } fire(); return n; },
     };

@@ -24,7 +24,8 @@ let store, adm, settings, user = null, tab = 'list';
 let bookings = [], slots = new Map(), blockDay = '', unsub = [];
 let denied = false;
 let saveMsg = '';
-let busyInfo = { days: [] }, icalCfg = null, icalMsg = '';   // 설정 저장 결과 — 저장 뒤 화면을 다시 그려도 남게
+let busyInfo = { days: [] }, icalCfg = null, icalMsg = '';
+let gcalId = null, gcalSt = {}, gcalMsg = '';   // 설정 저장 결과 — 저장 뒤 화면을 다시 그려도 남게
 
 const todayStartMs = () => { const p = kstParts(Date.now()); return kstMs(p.y, p.m, p.d); };
 
@@ -48,6 +49,7 @@ function listen() {
     document.title = (n ? `(${n}) ` : '') + '예약 관리 | 케이제이포춘';
     render();
   }, onErr));
+  unsub.push(adm.watchGcalStatus((v) => { gcalSt = v || {}; if (tab === 'settings') render(); }, onErr));
   unsub.push(adm.watchBusy((v) => { busyInfo = v || { days: [] }; if (tab !== 'list') render(); }, onErr));
   if (ds.length) unsub.push(adm.watchSlots(ds[0].ymd, ds[ds.length - 1].ymd, (m) => { slots = m; if (tab === 'block') render(); }, onErr));
 }
@@ -74,7 +76,7 @@ function render() {
   const tabs = [['list', '예약'], ['block', '시간 막기'], ['settings', '설정']];
   app.replaceChildren(
     h('div', { class: 'tabs', role: 'tablist' }, tabs.map(([k, t]) =>
-      h('button', { role: 'tab', 'aria-selected': String(tab === k), on: { click: () => { tab = k; saveMsg = ''; icalMsg = ''; render(); } } }, t))),
+      h('button', { role: 'tab', 'aria-selected': String(tab === k), on: { click: () => { tab = k; saveMsg = ''; icalMsg = ''; gcalMsg = ''; render(); } } }, t))),
     tab === 'list' ? listView() : tab === 'block' ? blockView() : settingsView(),
     h('p', { class: 'hint', style: 'margin-top:40px' }, `${user.email || ''} 로그인됨 · `,
       h('a', { href: '#', on: { click: (e) => { e.preventDefault(); adm.signOut(); } } }, '로그아웃')));
@@ -182,6 +184,7 @@ function settingsView() {
     fld('손님 화면 안내 문구', inp('notice', s.notice || '', { maxlength: 200 })),
     fld('지난 예약 보관 (상담일 뒤 며칠)', inp('keepDays', String(s.keepDays || DEFAULTS.keepDays), { inputmode: 'numeric' })),
     h('p', {}, h('button', { class: 'btn', on: { click: save } }, '저장')), err,
+    gcalSection(),
     icalSection(),
     h('div', { style: 'border-top:1px solid var(--line);margin-top:30px;padding-top:20px' },
       h('p', { style: 'font-weight:700;margin:0 0 4px' }, '지난 예약 지우기'),
@@ -190,6 +193,34 @@ function settingsView() {
         const n = await adm.purge(todayStartMs() - s.keepDays * 864e5).catch((x) => { alert(x.message); return null; });
         if (n != null) e.target.textContent = `${n}건 지웠어요`;
       } } }, '지난 예약 지우기')));
+}
+
+// 상담 일정 → 사장님 구글 캘린더. 예약이 들어오면 서버가 일정을 만들고, 케이제이포춘 앱이 폰 캘린더에서 그 일정을 읽는다
+function gcalSection() {
+  const box = h('div', { style: 'border-top:1px solid var(--line);margin-top:30px;padding-top:20px' },
+    h('p', { style: 'font-weight:700;margin:0 0 4px' }, '상담 일정을 적을 구글 캘린더'));
+  if (gcalId === null) {
+    adm.gcal().then((v) => { gcalId = v; render(); }).catch((e) => { box.append(h('p', { class: 'err' }, '불러오지 못했어요. ' + e.message)); });
+    return box;
+  }
+  const inp = h('input', { type: 'text', value: gcalId, placeholder: '예) abc123@group.calendar.google.com 또는 내 지메일 주소' });
+  box.append(
+    h('p', { class: 'hint', style: 'margin:0 0 8px' }, '예약이 들어오면 이 캘린더에 상담 일정이 생겨요. 케이제이포춘 앱의 달력 [일정]은 폰에 동기화된 이 일정을 읽어요.'),
+    h('p', { class: 'hint', style: 'margin:0 0 4px' }, '① 구글 캘린더(컴퓨터) → 설정 → 그 캘린더 → \'캘린더 통합\'의 캘린더 ID 를 아래에 넣어요.'),
+    h('p', { class: 'hint', style: 'margin:0 0 10px' }, '② 같은 화면 \'특정 사용자와 공유\'에 아래 서버 계정을 \'일정 변경\' 권한으로 추가해요.'),
+    gcalSt.account ? h('p', { style: 'margin:0 0 10px;font-size:14px' }, '서버 계정 ', h('code', {}, gcalSt.account))
+                   : h('p', { class: 'hint', style: 'margin:0 0 10px' }, '서버 계정은 캘린더 ID 를 한 번 저장하면 1분쯤 뒤 여기에 보여요.'),
+    inp,
+    h('p', { style: 'margin:10px 0 0' }, h('button', { class: 'btn small', on: { click: async () => {
+      const v = inp.value.trim();
+      if (v && !/^[^\s@]+@[^\s@]+$/.test(v)) { gcalMsg = '캘린더 ID 는 메일 주소 모양이에요'; render(); return; }
+      try { await adm.saveGcal(v); gcalId = v; gcalMsg = '저장했어요. 1분쯤 뒤 연결 결과가 아래에 보여요.'; }
+      catch (e) { gcalMsg = '저장하지 못했어요. ' + e.message; }
+      render();
+    } } }, '캘린더 저장')),
+    h('p', { class: gcalMsg.startsWith('저장했어요') ? 'hint' : 'err' }, gcalMsg),
+    gcalSt.note ? h('p', { class: gcalSt.ok ? 'hint' : 'err' }, `${gcalSt.note}${gcalSt.at ? ' · ' + String(gcalSt.at).replace('T', ' ').slice(0, 16) : ''}`) : null);
+  return box;
 }
 
 // 숙소(마음엔뜰) 예약 달력 — iCal 링크를 넣으면 서버가 30분마다 읽어 손님이 머무는 날을 막는다(functions/booking_ical)
