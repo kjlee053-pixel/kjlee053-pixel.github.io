@@ -126,9 +126,9 @@ function demoStore() {
   const kst = new Date(now + 9 * 3600e3);
   const base = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate()) - 9 * 3600e3;
   const ymdAt = (ms) => { const t = new Date(ms + 9 * 3600e3); return `${t.getUTCFullYear()}${String(t.getUTCMonth() + 1).padStart(2, '0')}${String(t.getUTCDate()).padStart(2, '0')}`; };
-  const sample = [[1, '14:00', '사주', '전화 상담', '예시A', '010-1234-5678', '1990.03.15 양력 오전 7시', '이직운이 궁금해요'],
+  const sample = [[1, '14:00', '사주', '전화 상담', '예시A', '010-1234-5678', '1990.03.15 양력 07:00 · 여성', '이직운이 궁금해요'],
                   [1, '16:00', '타로', '방문 상담', '예시B', '010-2222-3333', '', ''],
-                  [2, '10:00', '작명', '방문 상담', '예시C', '010-4444-5555', '2026.12.01 양력 오후 3시 20분', '아기 이름']];
+                  [2, '10:00', '작명', '방문 상담', '예시C', '010-4444-5555', '2026.12.01 양력 15:20 · 남성', '아기 이름']];
   for (const [dd, hhmm, type, method, name, phone, birth, memo] of sample) {
     const ymd = ymdAt(base + dd * 864e5 + 12 * 3600e3);
     const id = 'demo' + (++seq);

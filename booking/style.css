@@ -83,3 +83,14 @@ textarea { min-height:84px; resize:vertical; }
 .notice { color:var(--sub); font-size:14px; }
 .empty { color:var(--sub); padding:30px 0; text-align:center; }
 footer { color:var(--sub); font-size:13px; padding:30px 0; border-top:1px solid var(--line); margin-top:40px; }
+
+/* 생년월일시 묶음 */
+.birth { border-top:1px dashed var(--line); margin-top:6px; padding-top:16px; }
+.birth .gt { font-weight:700; margin:0 0 12px; font-size:15px; }
+.f .lab { display:block; font-size:14px; color:var(--sub); margin-bottom:6px; }
+div.f { margin:0 0 14px; }
+.timerow { display:flex; gap:14px; align-items:center; }
+.timerow input[type=time] { flex:0 0 150px; font:inherit; font-size:16px; color:var(--ink); background:var(--white); border:1px solid var(--line); border-radius:6px; padding:10px 12px; }
+.timerow input[type=time]:disabled { color:#B9AF9E; background:transparent; border-style:dashed; }
+.chk { display:flex; gap:8px; align-items:center; font-size:15px; }
+.chk input { width:18px; height:18px; accent-color:var(--ink); }

@@ -90,6 +90,35 @@ export function normPhone(s) {
   return null;
 }
 
+// 생년월일시 — 명식을 바로 세울 수 있게 칸마다 따로 받는다(2026-12-17 사용자: 양력·음력, 성별 선택란).
+// form: birthDate('1990.03.15'·'19900315'), cal('solar'·'lunar'·'leap' 음력 윤달), birthTime('07:30'), noTime(시각 모름), sex('m'·'f')
+// 필수 상담(required)이거나 생년월일을 적었으면 네 가지를 모두 본다. 돌려주는 data 는 예약 문서에 그대로 들어간다:
+//   by·bm·bd, bh·bmin(모르면 -1), cal, sex, birth(관리 화면·캘린더에 보일 한 줄)
+export const CAL_NAME = { solar: '양력', lunar: '음력', leap: '음력 윤달' };
+export const SEX_NAME = { m: '남성', f: '여성' };
+export function parseBirth(form, required, nowYear = kstParts(Date.now()).y) {
+  const raw = String(form.birthDate || '').trim();
+  if (!raw && !required) return { err: [], data: {} };
+  const err = [];
+  const m = raw.match(/^(\d{4})(\d{2})(\d{2})$/) || raw.match(/^(\d{4})\D+(\d{1,2})\D+(\d{1,2})\D*$/);
+  let by = 0, bm = 0, bd = 0;
+  if (m) { by = +m[1]; bm = +m[2]; bd = +m[3]; }
+  const cal = CAL_NAME[form.cal] ? form.cal : '';
+  const maxDay = cal === 'solar' || !cal ? new Date(Date.UTC(by, bm, 0)).getUTCDate() : 30; // 음력 달은 길어야 30일
+  if (!m || by < 1900 || by > nowYear || bm < 1 || bm > 12 || bd < 1 || bd > maxDay) err.push('birth');
+  if (!cal) err.push('cal');
+  if (!SEX_NAME[form.sex]) err.push('sex');
+  let bh = -1, bmin = -1;
+  if (!form.noTime) {
+    const t = String(form.birthTime || '').match(/^(\d{1,2}):(\d{2})$/);
+    if (t && +t[1] < 24 && +t[2] < 60) { bh = +t[1]; bmin = +t[2]; } else err.push('btime');
+  }
+  if (err.length) return { err, data: {} };
+  const time = bh < 0 ? '시각 모름' : `${pad(bh)}:${pad(bmin)}`;
+  return { err, data: { by, bm, bd, bh, bmin, cal, sex: form.sex,
+    birth: `${by}.${pad(bm)}.${pad(bd)} ${CAL_NAME[cal]} ${time} · ${SEX_NAME[form.sex]}` } };
+}
+
 // 예약 문서 — Firestore 규칙(firestore.rules 의 bookings)과 같은 모양·길이 제한
 export const LIMIT = { name: 20, phone: 13, birth: 40, memo: 300, type: 20, method: 20, src: 10 };
 export function makeBooking(form, slot, settings) {
@@ -103,13 +132,13 @@ export function makeBooking(form, slot, settings) {
   if (!settings.methods.includes(form.method)) err.push('method');
   if (!slot || slot.state !== 'free') err.push('slot');
   if (!form.agree) err.push('agree');
-  const birth = String(form.birth || '').trim().slice(0, LIMIT.birth);
-  if (!birth && (settings.birthRequired || []).includes(form.type)) err.push('birth');
+  const bi = parseBirth(form, (settings.birthRequired || []).includes(form.type));
+  err.push(...bi.err);
   const memo = String(form.memo || '').trim().slice(0, LIMIT.memo);
   if (err.length) return { err: [...new Set(err)] };
   return { data: {
     slot: slot.id, day: slot.id.slice(0, 8), time: slot.hhmm, atMs: slot.at,
-    type: form.type, method: form.method, name, phone, birth, memo,
+    type: form.type, method: form.method, name, phone, memo, ...bi.data,
     src: String(form.src || '').replace(/[^a-z0-9_-]/gi, '').slice(0, LIMIT.src),
   } };
 }

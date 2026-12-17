@@ -20,7 +20,7 @@ function h(tag, attrs = {}, ...kids) {
 }
 
 let store, settings, days, taken = new Set(), stayDays = new Set();
-const f = { type: '', method: '', day: '', slot: null, name: '', phone: '', birth: '', memo: '', agree: false };
+const f = { type: '', method: '', day: '', slot: null, name: '', phone: '', birthDate: '', cal: '', birthTime: '', noTime: false, sex: '', memo: '', agree: false };
 let errs = new Set(), busy = false, msg = '';
 
 async function start() {
@@ -62,6 +62,20 @@ function birthNote() {
   return req.length ? `${req.join(', ')}시 필수` : '선택';
 }
 
+// 입력 칸 → 오류 이름. 다시 적기 시작하면 그 칸의 오류 줄과 빨간 테두리를 바로 거둔다(화면을 다시 그리면 글자 넣던 칸이 풀린다)
+const ERR_OF = { birthDate: 'birth' };
+function clearErr(key, el) {
+  errs.delete(key);
+  el.classList.remove('bad');
+  app.querySelector(`[data-err="${key}"]`)?.remove();
+}
+
+// 값과 보이는 이름이 다른 고르기 줄(양력·음력, 성별)
+function pick(options, key) {
+  return h('div', { class: 'chips' }, options.map(([v, label]) =>
+    h('button', { type: 'button', class: 'chip', 'aria-pressed': String(f[key] === v), on: { click: () => { f[key] = v; errs.delete(key); render(); } } }, label)));
+}
+
 function chipRow(list, cur, set, errKey) {
   return h('div', { class: 'chips' }, list.map((v) =>
     h('button', { type: 'button', class: 'chip', 'aria-pressed': String(cur === v), on: { click: () => { set(v); errs.delete(errKey); render(); } } }, v)));
@@ -94,8 +108,8 @@ function draw() {
           'aria-label': s.label + (s.state === 'taken' ? ' 예약 마감' : s.state === 'past' ? ' 지난 시간' : ''),
           on: { click: () => { f.slot = s; errs.delete('slot'); render(); } } }, s.label)));
 
-  const input = (key, type, ph, extra = {}) => h('input', { type, value: f[key], placeholder: ph, class: errs.has(key) ? 'bad' : '', ...extra,
-    on: { input: (e) => { f[key] = e.target.value; errs.delete(key); } } });
+  const input = (key, type, ph, extra = {}) => h('input', { type, value: f[key], placeholder: ph, class: errs.has(ERR_OF[key] || key) ? 'bad' : '', ...extra,
+    on: { input: (e) => { f[key] = e.target.value; clearErr(ERR_OF[key] || key, e.target); } } });
 
   const keepYear = Math.max(1, Math.round(settings.keepDays / 365));
   app.replaceChildren(
@@ -119,18 +133,33 @@ function draw() {
 
     h('section', { class: 'step' }, h('h2', {}, h('span', { class: 'no serif' }, '四'), '예약하시는 분'),
       h('label', { class: 'f' }, h('span', {}, '이름'), input('name', 'text', '이름', { maxlength: 20, autocomplete: 'name' })),
-      errs.has('name') && h('p', { class: 'err', style: 'margin:-8px 0 12px' }, '이름을 적어 주세요.'),
+      errs.has('name') && h('p', { class: 'err', 'data-err': 'name', style: 'margin:-8px 0 12px' }, '이름을 적어 주세요.'),
       h('label', { class: 'f' }, h('span', {}, '휴대폰 번호'), input('phone', 'tel', '010-0000-0000', { maxlength: 13, autocomplete: 'tel', inputmode: 'tel' })),
-      errs.has('phone') && h('p', { class: 'err', style: 'margin:-8px 0 12px' }, '연락드릴 번호를 확인해 주세요.'),
-      h('label', { class: 'f' }, h('span', {}, `생년월일시 (${birthNote()})`), input('birth', 'text', '예) 1990.03.15 양력 오전 7시', { maxlength: 40 })),
-      errs.has('birth') && h('p', { class: 'err', style: 'margin:-8px 0 12px' }, `${f.type} 상담은 생년월일시가 있어야 준비할 수 있어요.`),
+      errs.has('phone') && h('p', { class: 'err', 'data-err': 'phone', style: 'margin:-8px 0 12px' }, '연락드릴 번호를 확인해 주세요.'),
+      h('div', { class: 'birth' },
+        h('p', { class: 'gt' }, `생년월일시 (${birthNote()})`),
+        h('label', { class: 'f' }, h('span', {}, '생년월일'), input('birthDate', 'text', '예) 1990.03.15', { maxlength: 12, inputmode: 'numeric' })),
+        errs.has('birth') && h('p', { class: 'err', 'data-err': 'birth', style: 'margin:-8px 0 12px' }, f.birthDate.trim() ? '생년월일을 1990.03.15 처럼 적어 주세요.' : `${f.type} 상담은 생년월일시가 있어야 준비할 수 있어요.`),
+        h('div', { class: 'f' }, h('span', { class: 'lab' }, '양력 · 음력'),
+          pick([['solar', '양력'], ['lunar', '음력'], ['leap', '음력 윤달']], 'cal')),
+        errs.has('cal') && h('p', { class: 'err', style: 'margin:-8px 0 12px' }, '양력인지 음력인지 골라 주세요.'),
+        h('div', { class: 'f' }, h('span', { class: 'lab' }, '태어난 시각'),
+          h('div', { class: 'timerow' },
+            h('input', { type: 'time', value: f.birthTime, disabled: f.noTime, class: errs.has('btime') ? 'bad' : '', 'aria-label': '태어난 시각',
+              on: { input: (e) => { f.birthTime = e.target.value; clearErr('btime', e.target); } } }),
+            h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: f.noTime,
+              on: { change: (e) => { f.noTime = e.target.checked; errs.delete('btime'); render(); } } }), '시각을 몰라요'))),
+        errs.has('btime') && h('p', { class: 'err', 'data-err': 'btime', style: 'margin:-8px 0 12px' }, '태어난 시각을 넣거나 \'시각을 몰라요\'를 골라 주세요.'),
+        h('div', { class: 'f' }, h('span', { class: 'lab' }, '성별'),
+          pick([['m', '남성 (乾)'], ['f', '여성 (坤)']], 'sex')),
+        errs.has('sex') && h('p', { class: 'err', style: 'margin:-8px 0 12px' }, '성별을 골라 주세요.')),
       h('label', { class: 'f' }, h('span', {}, '남기실 말 (선택)'),
         h('textarea', { maxlength: 300, placeholder: '궁금한 점을 미리 적어 주시면 준비해 둘게요.', on: { input: (e) => { f.memo = e.target.value; } } }, f.memo))),
 
     h('section', { class: 'step' }, h('h2', {}, h('span', { class: 'no serif' }, '五'), '개인정보 수집 · 이용 동의'),
       h('div', { class: 'agree' + (errs.has('agree') ? ' bad' : '') },
         h('dl', {},
-          h('dt', {}, '수집 항목'), h('dd', {}, '이름, 휴대폰 번호, 예약 날짜·시간·상담 종류, (적으신 경우) 생년월일시와 남기신 말'),
+          h('dt', {}, '수집 항목'), h('dd', {}, '이름, 휴대폰 번호, 예약 날짜·시간·상담 종류, (적으신 경우) 생년월일시·양력 음력·성별과 남기신 말'),
           h('dt', {}, '이용 목적'), h('dd', {}, '상담 예약 확인과 연락, 상담 준비'),
           h('dt', {}, '보관 기간'), h('dd', {}, `상담일로부터 ${keepYear}년 뒤 지워요. 더 일찍 지우길 바라시면 언제든 알려 주세요.`)),
         h('p', { style: 'margin:10px 0 0' }, '동의하지 않으실 수 있어요. 다만 동의하지 않으시면 이 화면으로는 예약할 수 없고, 문자로 예약해 주셔야 해요.'),
