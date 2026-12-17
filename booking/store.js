@@ -8,7 +8,7 @@
 //   booking_busy/public        숙소(마음엔뜰) 손님이 머무는 날 { days:[YYYYMMDD], report, updatedAt }. 서버(functions/booking_ical)가 쓴다
 //   booking_private/gcal       상담 일정을 적을 구글 캘린더 { calendarId }, gcal_status 는 서버가 적는 연결 결과. 관리자만
 //   booking_private/ical       숙소 달력 iCal 링크 { urls(숙박 사이트), calendarUrls(어머님 구글 캘린더), blockCheckout }. 관리자만
-import { FIREBASE, DEFAULTS } from './config.js';
+import { FIREBASE, DEFAULTS, APPCHECK_SITE_KEY } from './config.js';
 
 export const configured = !!(FIREBASE.apiKey && FIREBASE.projectId);
 const SDK = 'https://www.gstatic.com/firebasejs/10.14.1/';
@@ -29,6 +29,12 @@ async function fireStore() {
   const app = await import(SDK + 'firebase-app.js');
   const fs = await import(SDK + 'firebase-firestore.js');
   const fa = initApp(app);
+  // App Check 는 Firestore·로그인보다 먼저 켠다 — 첫 요청부터 토큰이 붙어야 한다
+  if (APPCHECK_SITE_KEY && !appCheckOn) {
+    const ac = await import(SDK + 'firebase-app-check.js');
+    ac.initializeAppCheck(fa, { provider: new ac.ReCaptchaEnterpriseProvider(APPCHECK_SITE_KEY), isTokenAutoRefreshEnabled: true });
+    appCheckOn = true;
+  }
   const db = fs.getFirestore(fa);
   const SET = fs.doc(db, 'booking_settings', 'public');
   const BUSY = fs.doc(db, 'booking_busy', 'public');
@@ -116,6 +122,7 @@ async function fireStore() {
   return st;
 }
 
+let appCheckOn = false;
 function initApp(app) {
   return app.getApps().length ? app.getApp() : app.initializeApp(FIREBASE);
 }
