@@ -1,10 +1,10 @@
 // 예약 화면 설정. FIREBASE 는 Firebase 콘솔 → 프로젝트 설정 → 내 앱 → 웹 앱(</>) 을 추가하면 나오는 값을 그대로 옮긴다.
 // 웹 앱 설정값은 공개되어도 되는 값이다(접근은 firestore.rules 가 막는다). 비어 있으면 예약 화면은 '준비 중'을 보인다.
 export const FIREBASE = {
-  apiKey: '',
+  apiKey: 'AIzaSyAsIlc20JcCvetBKnHiu2RsDSwSNhCjE9Q',
   authDomain: 'kj-fortune-app.firebaseapp.com',
   projectId: 'kj-fortune-app',
-  appId: '',
+  appId: '1:61547655973:web:622cd70d8fd1189a8160cc',
 };
 
 // 관리 화면에서 아직 한 번도 저장하지 않았을 때 쓰는 값. 관리 화면 '설정'에서 저장하면 그 값이 앞선다.
