@@ -33,5 +33,4 @@ export const DEFAULTS = {
   leadHours: 3,    // 지금부터 몇 시간 뒤 칸부터 받을지
   closed: [],      // 쉬는 날 'YYYYMMDD'
   notice: '예약을 바꾸거나 취소하실 때는 문자로 알려 주세요.',
-  keepDays: 365,   // 상담일이 지나고 며칠 뒤 지울지(관리 화면 '지난 예약 지우기')
 };

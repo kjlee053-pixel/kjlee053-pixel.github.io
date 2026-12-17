@@ -165,7 +165,7 @@ function settingsView() {
       });
       const next = { types: list(ref.types.value), methods: list(ref.methods.value), weekly,
         slotMin: num('slotMin', 15, 240), daysAhead: num('daysAhead', 1, 90), leadHours: num('leadHours', 0, 72),
-        closed: closed.filter((y) => y >= ymdOf(kstParts(Date.now()))), notice: ref.notice.value.trim().slice(0, 200), keepDays: num('keepDays', 30, 1825) };
+        closed: closed.filter((y) => y >= ymdOf(kstParts(Date.now()))), notice: ref.notice.value.trim().slice(0, 200) };
       if (!next.types.length || !next.methods.length) throw new Error('상담 종류와 방식은 하나 이상 적어 주세요');
       await adm.saveSettings(next);
       settings = await store.settings();
@@ -187,17 +187,9 @@ function settingsView() {
       fld('몇 시간 뒤부터 받기', inp('leadHours', String(s.leadHours), { inputmode: 'numeric' }))),
     fld('쉬는 날 (쉼표로 나눠요)', inp('closed', closedText, { placeholder: '2026-12-25, 2027-01-01' })),
     fld('손님 화면 안내 문구', inp('notice', s.notice || '', { maxlength: 200 })),
-    fld('지난 예약 보관 (상담일 뒤 며칠)', inp('keepDays', String(s.keepDays || DEFAULTS.keepDays), { inputmode: 'numeric' })),
     h('p', {}, h('button', { class: 'btn', on: { click: save } }, '저장')), err,
     gcalSection(),
-    icalSection(),
-    h('div', { style: 'border-top:1px solid var(--line);margin-top:30px;padding-top:20px' },
-      h('p', { style: 'font-weight:700;margin:0 0 4px' }, '지난 예약 지우기'),
-      h('p', { class: 'hint', style: 'margin:0 0 10px' }, `상담일이 ${s.keepDays}일 넘게 지난 예약을 지워요. 예약 화면의 동의 문구에 적은 보관 기간이라 가끔 눌러 주세요.`),
-      h('button', { class: 'btn small line', on: { click: async (e) => {
-        const n = await adm.purge(todayStartMs() - s.keepDays * 864e5).catch((x) => { alert(x.message); return null; });
-        if (n != null) e.target.textContent = `${n}건 지웠어요`;
-      } } }, '지난 예약 지우기')));
+    icalSection());
 }
 
 // 상담 일정 → 사장님 구글 캘린더. 예약이 들어오면 서버가 일정을 만들고, 케이제이포춘 앱이 폰 캘린더에서 그 일정을 읽는다

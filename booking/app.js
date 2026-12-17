@@ -111,7 +111,6 @@ function draw() {
   const input = (key, type, ph, extra = {}) => h('input', { type, value: f[key], placeholder: ph, class: errs.has(ERR_OF[key] || key) ? 'bad' : '', ...extra,
     on: { input: (e) => { f[key] = e.target.value; clearErr(ERR_OF[key] || key, e.target); } } });
 
-  const keepYear = Math.max(1, Math.round(settings.keepDays / 365));
   app.replaceChildren(
     h('p', { class: 'kicker' }, '사주 · 자미두수 · 궁합 · 타로 · 작명'),
     h('h1', { class: 'serif' }, '상담 예약'),
@@ -160,8 +159,8 @@ function draw() {
       h('div', { class: 'agree' + (errs.has('agree') ? ' bad' : '') },
         h('dl', {},
           h('dt', {}, '수집 항목'), h('dd', {}, '이름, 휴대폰 번호, 예약 날짜·시간·상담 종류, (적으신 경우) 생년월일시·양력 음력·성별과 남기신 말'),
-          h('dt', {}, '이용 목적'), h('dd', {}, '상담 예약 확인과 연락, 상담 준비'),
-          h('dt', {}, '보관 기간'), h('dd', {}, `상담일로부터 ${keepYear}년 뒤 지워요. 더 일찍 지우길 바라시면 언제든 알려 주세요.`)),
+          h('dt', {}, '이용 목적'), h('dd', {}, '상담 예약 확인과 연락, 상담 준비, 상담 기록 관리'),
+          h('dt', {}, '보관 기간'), h('dd', {}, '상담 기록 관리를 위해 기간을 정하지 않고 보관해요. 지우길 바라시면 언제든 지워 드려요.')),
         h('p', { style: 'margin:10px 0 0' }, '동의하지 않으실 수 있어요. 다만 동의하지 않으시면 이 화면으로는 예약할 수 없고, 문자로 예약해 주셔야 해요.'),
         h('label', {}, h('input', { type: 'checkbox', checked: f.agree, on: { change: (e) => { f.agree = e.target.checked; errs.delete('agree'); render(); } } }), '위 내용에 동의해요')),
       errs.has('agree') && h('p', { class: 'err' }, '동의해 주셔야 예약할 수 있어요.'),
