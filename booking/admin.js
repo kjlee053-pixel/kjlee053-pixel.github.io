@@ -33,9 +33,14 @@ async function start() {
   if (DEMO) { const m = document.getElementById('mode'); m.textContent = '시험용 · 저장 안 됨'; m.classList.add('demo'); }
   store = await openStore(DEMO);
   if (!store) return setupHelp();
-  settings = await store.settings();
+  // 규칙을 게시하기 전에는 설정을 읽지 못한다 — 그래도 로그인 화면은 떠야 uid 를 볼 수 있다
+  try { settings = await store.settings(); } catch (e) { console.error(e); settings = { ...DEFAULTS }; }
   adm = await store.admin();
-  adm.onUser((u) => { user = u; denied = false; listen(); render(); });
+  adm.onUser(async (u) => {
+    user = u; denied = false;
+    if (u) { try { settings = await store.settings(); } catch (e) { console.error(e); } }
+    listen(); render();
+  });
 }
 
 function listen() {
