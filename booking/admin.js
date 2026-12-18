@@ -203,7 +203,7 @@ function settingsView() {
       const next = { types, prices, birthRequired: (s.birthRequired || []).filter((t) => types.includes(t)), methods: list(ref.methods.value), weekly,
         payHours: num('payHours', 0, 72), account: { bank: text('bank', 20), number: text('accNo', 30), holder: text('holder', 20) },
         refund: ref.refund.value.split('\n').map((x) => x.trim().slice(0, 100)).filter(Boolean).slice(0, 6),
-        slotMin: num('slotMin', 15, 240), daysAhead: num('daysAhead', 1, 365), leadHours: num('leadHours', 0, 72),
+        slotMin: num('slotMin', 15, 240), daysAhead: num('daysAhead', 1, 90), leadHours: num('leadHours', 0, 72),
         closed: closed.filter((y) => y >= ymdOf(kstParts(Date.now()))), notice: ref.notice.value.trim().slice(0, 200) };
       if (!next.types.length || !next.methods.length) throw new Error('상담 종류와 방식은 하나 이상 적어 주세요');
       await adm.saveSettings(next);
