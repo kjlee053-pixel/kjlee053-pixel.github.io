@@ -11,6 +11,7 @@
 //   booking_private/gcal       상담 일정을 적을 구글 캘린더 { calendarId }, gcal_status 는 서버가 적는 연결 결과. 관리자만
 //   booking_private/ical       숙소 달력 iCal 링크 { urls(숙박 사이트), calendarUrls(어머님 구글 캘린더), blockCheckout }. 관리자만
 import { FIREBASE, DEFAULTS, APPCHECK_SITE_KEY } from './config.js';
+import { busyOf } from './slots.js';
 
 export const configured = !!(FIREBASE.apiKey && FIREBASE.projectId);
 const SDK = 'https://www.gstatic.com/firebasejs/10.14.1/';
@@ -69,7 +70,7 @@ async function fireStore() {
     demo: false,
     async settings() { const s = await fs.getDoc(SET); return mergeSettings(s.exists() ? s.data() : null); },
     async taken(fromYmd, toYmd) { return takenFrom(await fs.getDocs(rangeQ(fromYmd, toYmd))); },
-    async busy() { const s = await fs.getDoc(BUSY); return new Set(s.exists() ? s.data().days || [] : []); },
+    async busy() { const s = await fs.getDoc(BUSY); return busyOf(s.exists() ? s.data() : null); },
     // 칸과 예약을 한 번에 쓴다. 칸이 이미 있으면 규칙이 막아 permission-denied → 'taken'
     async book(data) {
       const ref = fs.doc(bookCol);
@@ -164,14 +165,16 @@ function demoStore() {
   }
   const sorted = () => [...books.values()].sort((a, b) => a.atMs - b.atMs);
   // 시험용 숙소 손님: 사흘 뒤 하루 머묾
-  let busy = { days: [ymdAt(base + 3 * 864e5 + 12 * 3600e3), ymdAt(base + 4 * 864e5 + 12 * 3600e3)], report: [{ n: 1, ok: true, days: 2 }], updatedAt: '시험용' };
+  // 시험용 숙소 손님: 사흘 뒤 오후 3시 입실, 그다음 날 오전 11시 퇴실 — 앞뒤 3시간까지 막는다
+  let busy = { days: [ymdAt(base + 3 * 864e5 + 12 * 3600e3), ymdAt(base + 4 * 864e5 + 12 * 3600e3)],
+    spans: [{ a: base + 3 * 864e5 + 12 * 3600e3, b: base + 4 * 864e5 + 14 * 3600e3 }], report: [{ n: 1, ok: true, days: 2 }], updatedAt: '시험용' };
   let gcalId = '', gcalSt = { account: 'server-account@example.iam.gserviceaccount.com' };
   let ical = { urls: ['https://www.airbnb.co.kr/calendar/ical/시험용.ics'], calendarUrls: [], blockCheckout: true };
   const st = {
     demo: true,
     async settings() { return settings; },
     async taken() { return new Set(slots.keys()); },
-    async busy() { return new Set(busy.days); },
+    async busy() { return busyOf(busy); },
     async book(data) {
       if (slots.has(data.slot)) throw new Error('taken');
       const id = 'demo' + (++seq);

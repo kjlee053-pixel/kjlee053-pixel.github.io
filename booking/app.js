@@ -20,7 +20,7 @@ function h(tag, attrs = {}, ...kids) {
   return el;
 }
 
-let store, settings, days, taken = new Set(), stayDays = new Set();
+let store, settings, days, taken = new Set(), stay = { days: new Set(), spans: [] };   // stay: 숙소 손님 때문에 막는 날·시간
 const f = { type: '', method: '', day: '', slot: null, name: '', phone: '', birthDate: '', cal: '', birthTime: '', noTime: false, sex: '', memo: '', agree: false, payer: '', agreePay: false };
 let errs = new Set(), busy = false, msg = '', calYm = '';   // calYm: 달력에 보이는 달
 
@@ -30,13 +30,13 @@ async function start() {
     store = await openStore(DEMO);
     if (!store) return notReady();
     settings = await store.settings();
-    stayDays = await store.busy().catch(() => new Set());
-    days = dayList(settings, Date.now(), stayDays);
+    stay = await store.busy().catch(() => ({ days: new Set(), spans: [] }));
+    days = dayList(settings, Date.now(), stay.days);
     f.method = settings.methods.length === 1 ? settings.methods[0] : '';
     const qType = qs.get('type');
     if (qType && settings.types.includes(qType)) f.type = qType;
     await loadTaken();
-    const first = days.find((d) => d.open && slotList(settings, d.ymd, Date.now(), taken, stayDays).some((s) => s.state === 'free'));
+    const first = days.find((d) => d.open && slotList(settings, d.ymd, Date.now(), taken, stay.days, stay.spans).some((s) => s.state === 'free'));
     if (first) f.day = first.ymd;
     render();
   } catch (e) {
@@ -96,12 +96,12 @@ function render() { draw(); }
 
 function draw() {
   const now = Date.now();
-  const slots = f.day ? slotList(settings, f.day, now, taken, stayDays) : [];
+  const slots = f.day ? slotList(settings, f.day, now, taken, stay.days, stay.spans) : [];
   if (f.slot && !slots.some((s) => s.id === f.slot.id && s.state === 'free')) f.slot = null;
 
   const todayYmd = ymdOf(kstParts(now));
   const dayRow = monthCal(h, days, calYm || (f.day || days[0].ymd).slice(0, 6), { sel: f.day, today: todayYmd,
-    ok: (d) => d.open && slotList(settings, d.ymd, now, taken, stayDays).some((s) => s.state === 'free'),
+    ok: (d) => d.open && slotList(settings, d.ymd, now, taken, stay.days, stay.spans).some((s) => s.state === 'free'),
     onPick: (ymd) => { f.day = ymd; f.slot = null; render(); },
     onMonth: (ym) => { calYm = ym; render(); } });
 

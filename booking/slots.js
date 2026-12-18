@@ -62,8 +62,15 @@ export function dayList(settings, nowMs, busy = new Set()) {
   return out;
 }
 
-// 그 날의 칸. state: free · taken(예약됨·막음) · past(이미 지났거나 너무 가까움)
-export function slotList(settings, ymd, nowMs, taken, busy = new Set()) {
+// 숙소 손님 때문에 막는 것(booking_busy/public) → { days: 통째로 막는 날, spans: 막는 시간 [{a, b}] 밀리초 }.
+// 서버가 spans 를 주면(2026-12-18 — 체크인 3시간 전부터 체크아웃 3시간 뒤까지만 막는다) 날은 통째로 막지 않는다
+export function busyOf(data) {
+  const spans = data && Array.isArray(data.spans) ? data.spans.filter((s) => s && s.b > s.a) : null;
+  return { days: new Set(spans ? [] : (data && data.days) || []), spans: spans || [] };
+}
+
+// 그 날의 칸. state: free · taken(예약됨·막음·숙소 손님 시간) · past(이미 지났거나 너무 가까움)
+export function slotList(settings, ymd, nowMs, taken, busy = new Set(), spans = []) {
   const p = kstParts(ymdMs(ymd));
   if ((settings.closed || []).includes(ymd) || busy.has(ymd)) return [];
   const ranges = settings.weekly[String(p.wd)] || [];
@@ -75,7 +82,8 @@ export function slotList(settings, ymd, nowMs, taken, busy = new Set()) {
       const hhmm = fromMin(t);
       const id = slotIdOf(ymd, hhmm);
       const at = ymdMs(ymd, hhmm);
-      const state = at < earliest ? 'past' : taken.has(id) ? 'taken' : 'free';
+      const stay = spans.some((s) => at < s.b && at + step * 60e3 > s.a);
+      const state = at < earliest ? 'past' : taken.has(id) || stay ? 'taken' : 'free';
       out.push({ id, hhmm, label: timeLabel(hhmm), at, state });
     }
   }

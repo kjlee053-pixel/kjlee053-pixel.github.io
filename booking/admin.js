@@ -1,6 +1,6 @@
 // 사장님 예약 관리 화면 — 구글 로그인, 관리자(firestore.rules 의 ADMIN_UID)만 예약을 읽는다. ?demo=1 은 시험용
 import { openStore, configured } from './store.js';
-import { dayList, slotList, dayLabel, timeLabel, parseRanges, formatRanges, kstParts, kstMs, ymdOf, won, dueLabel, LIMIT } from './slots.js';
+import { dayList, slotList, dayLabel, timeLabel, parseRanges, formatRanges, kstParts, kstMs, ymdOf, won, dueLabel, LIMIT, busyOf } from './slots.js';
 import { DEFAULTS } from './config.js';
 import { monthCal } from './cal.js';
 
@@ -143,7 +143,8 @@ function bookingCard(b) {
 }
 
 function blockView() {
-  const stay = new Set(busyInfo.days || []);
+  const busyNow = busyOf(busyInfo);
+  const stay = busyNow.days;
   const ds = dayList(settings, Date.now(), stay);
   const hasFuture = (d) => d.open && slotList({ ...settings, leadHours: 0 }, d.ymd, Date.now(), new Set()).some((s) => s.state !== 'past');
   if (!blockDay || !ds.some((d) => d.ymd === blockDay)) blockDay = (ds.find(hasFuture) || ds[0])?.ymd || '';
@@ -152,13 +153,14 @@ function blockView() {
     h('p', { class: 'hint', style: 'margin:18px 0 12px' }, '개인 일정이 있는 시간을 눌러 막아 두면 손님 화면에서 고를 수 없어요. 다시 누르면 풀려요. 하루를 통째로 쉬려면 설정의 쉬는 날에 적어 주세요.'),
     monthCal(h, ds, blockYm || blockDay.slice(0, 6), { sel: blockDay, today: ymdOf(kstParts(Date.now())), ok: (d) => d.open,
       onPick: (ymd) => { blockDay = ymd; render(); }, onMonth: (ym) => { blockYm = ym; render(); } }),
-    stay.size > 0 && h('p', { class: 'hint' }, '흐린 날 가운데 숙소 손님이 머무는 날은 손님 화면에서도 고를 수 없어요.'),
+    (stay.size > 0 || busyNow.spans.length > 0) && h('p', { class: 'hint' }, '숙소 손님이 머무는 시간(입실 3시간 전부터 퇴실 3시간 뒤까지)은 \'숙소\'로 보이고, 손님 화면에서 고를 수 없어요.'),
     h('p', { style: 'font-weight:700;margin:14px 0 8px' }, blockDay ? dayLabel(blockDay) : ''),
     list.length === 0 ? h('p', { class: 'hint' }, '이 날은 쉬어요.') :
     h('div', { class: 'times blockgrid' }, list.map((s) => {
       const v = slots.get(s.id);
+      const lodge = !v && busyNow.spans.some((x) => s.at < x.b && s.at + settings.slotMin * 60e3 > x.a);
       const cls = v ? (v.blocked ? 'chip blocked' : 'chip booked') : 'chip';
-      const label = v ? (v.blocked ? `${s.label} 막음` : `${s.label} 예약`) : s.label;
+      const label = v ? (v.blocked ? `${s.label} 막음` : `${s.label} 예약`) : lodge ? `${s.label} 숙소` : s.label;
       return h('button', { type: 'button', class: cls, disabled: s.state === 'past' && !v?.blocked, on: { click: () => {
         if (v && !v.blocked) { tab = 'list'; render(); return; }
         (v ? adm.unblock(s.id) : adm.block(s.id)).catch((e) => alert('바꾸지 못했어요. ' + e.message));
