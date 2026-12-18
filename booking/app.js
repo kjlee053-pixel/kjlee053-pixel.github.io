@@ -1,6 +1,6 @@
 // 손님 예약 화면. ?demo=1 이면 저장하지 않는 시험용, ?from=sms 처럼 붙이면 어디서 왔는지 예약에 남는다
 import { openStore } from './store.js';
-import { dayList, slotList, dayLabel, makeBooking, normPhone } from './slots.js';
+import { dayList, slotList, dayLabel, makeBooking, normPhone, won, priceOf, payOn, dueLabel } from './slots.js';
 
 const qs = new URLSearchParams(location.search);
 const DEMO = qs.get('demo') === '1';
@@ -20,7 +20,7 @@ function h(tag, attrs = {}, ...kids) {
 }
 
 let store, settings, days, taken = new Set(), stayDays = new Set();
-const f = { type: '', method: '', day: '', slot: null, name: '', phone: '', birthDate: '', cal: '', birthTime: '', noTime: false, sex: '', memo: '', agree: false };
+const f = { type: '', method: '', day: '', slot: null, name: '', phone: '', birthDate: '', cal: '', birthTime: '', noTime: false, sex: '', memo: '', agree: false, payer: '', agreePay: false };
 let errs = new Set(), busy = false, msg = '';
 
 async function start() {
@@ -56,10 +56,20 @@ function notReady() {
     h('p', { class: 'lead' }, '곧 이 화면에서 예약하실 수 있어요. 그 전에는 문자로 원하시는 날과 시간을 알려 주세요.'));
 }
 
-// '사주, 자미두수, 작명시 필수' — 관리 화면에서 상담 종류를 바꾸면 따라 바뀐다
+// 고른 상담에 생년월일시가 꼭 있어야 하는지 — 상담 이름이 길어져(2026-12-18) 이름을 늘어놓지 않고 고른 것만 본다
 function birthNote() {
   const req = (settings.birthRequired || []).filter((t) => settings.types.includes(t));
-  return req.length ? `${req.join(', ')}시 필수` : '선택';
+  if (!req.length) return '선택';
+  return !f.type ? '상담에 따라 필수' : req.includes(f.type) ? '필수' : '선택';
+}
+
+// 상담 종류 — 한 줄에 하나, 오른쪽에 상담료
+function typeRow() {
+  return h('div', { class: 'types' }, settings.types.map((v) => {
+    const p = priceOf(settings, v);
+    return h('button', { type: 'button', class: 'chip type', 'aria-pressed': String(f.type === v),
+      on: { click: () => { f.type = v; errs.delete('type'); render(); } } }, h('span', {}, v), p > 0 && h('b', {}, won(p)));
+  }));
 }
 
 // 입력 칸 → 오류 이름. 다시 적기 시작하면 그 칸의 오류 줄과 빨간 테두리를 바로 거둔다(화면을 다시 그리면 글자 넣던 칸이 풀린다)
@@ -111,13 +121,16 @@ function draw() {
   const input = (key, type, ph, extra = {}) => h('input', { type, value: f[key], placeholder: ph, class: errs.has(ERR_OF[key] || key) ? 'bad' : '', ...extra,
     on: { input: (e) => { f[key] = e.target.value; clearErr(ERR_OF[key] || key, e.target); } } });
 
+  const prepay = settings.types.some((t) => payOn(settings, t));
+  const price = priceOf(settings, f.type);
   app.replaceChildren(
     h('p', { class: 'kicker' }, '사주 · 자미두수 · 궁합 · 타로 · 작명'),
     h('h1', { class: 'serif' }, '상담 예약'),
-    h('p', { class: 'lead' }, '원하시는 상담과 날, 시간을 골라 주세요. 예약하시면 확인한 뒤 연락드려요.'),
+    h('p', { class: 'lead' }, prepay ? `원하시는 상담과 날, 시간을 골라 주세요. 예약한 뒤 ${settings.payHours}시간 안에 상담료를 입금하시면 예약이 확정돼요.`
+                                     : '원하시는 상담과 날, 시간을 골라 주세요. 예약하시면 확인한 뒤 연락드려요.'),
 
     h('section', { class: 'step' }, h('h2', {}, h('span', { class: 'no serif' }, '一'), '어떤 상담인가요'),
-      chipRow(settings.types, f.type, (v) => (f.type = v), 'type'),
+      typeRow(),
       errs.has('type') && h('p', { class: 'err' }, '상담 종류를 골라 주세요.')),
 
     settings.methods.length > 1 && h('section', { class: 'step' }, h('h2', {}, h('span', { class: 'no serif' }, '二'), '어떻게 만날까요'),
@@ -164,10 +177,21 @@ function draw() {
         h('p', { style: 'margin:10px 0 0' }, '동의하지 않으실 수 있어요. 다만 동의하지 않으시면 이 화면으로는 예약할 수 없고, 문자로 예약해 주셔야 해요.'),
         h('label', {}, h('input', { type: 'checkbox', checked: f.agree, on: { change: (e) => { f.agree = e.target.checked; errs.delete('agree'); render(); } } }), '위 내용에 동의해요')),
       errs.has('agree') && h('p', { class: 'err' }, '동의해 주셔야 예약할 수 있어요.'),
+      !prepay && settings.notice && h('p', { class: 'notice' }, '※ ' + settings.notice)),
+
+    prepay && h('section', { class: 'step' }, h('h2', {}, h('span', { class: 'no serif' }, '六'), '상담료 입금 · 환불'),
+      h('div', { class: 'agree' + (errs.has('pay') ? ' bad' : '') },
+        h('dl', {},
+          h('dt', {}, '상담료'), h('dd', {}, price ? won(price) : '상담을 고르시면 보여요'),
+          h('dt', {}, '입금'), h('dd', {}, `예약한 뒤 ${settings.payHours}시간 안에 입금하시면 예약이 확정돼요. 그때까지 입금이 없으면 예약은 저절로 취소돼요.`),
+          h('dt', {}, '환불'), h('dd', {}, h('ul', {}, (settings.refund || []).map((t) => h('li', {}, t))))),
+        h('label', {}, h('input', { type: 'checkbox', checked: f.agreePay, on: { change: (e) => { f.agreePay = e.target.checked; errs.delete('pay'); render(); } } }), '위 내용을 확인했고 동의해요')),
+      errs.has('pay') && h('p', { class: 'err' }, '입금과 환불 안내에 동의해 주셔야 예약할 수 있어요.'),
+      h('label', { class: 'f', style: 'margin-top:16px' }, h('span', {}, '입금자 이름'), input('payer', 'text', '예약하시는 분과 다를 때만', { maxlength: 20 })),
       settings.notice && h('p', { class: 'notice' }, '※ ' + settings.notice)),
 
     h('div', { class: 'bar' }, h('div', { class: 'in' },
-      h('div', { class: 'sum' }, f.slot ? [h('b', {}, `${dayLabel(f.day)} ${f.slot.label}`), [f.type, f.method].filter(Boolean).join(' · ') || '상담 종류를 골라 주세요']
+      h('div', { class: 'sum' }, f.slot ? [h('b', {}, `${dayLabel(f.day)} ${f.slot.label}`), [f.type, f.method, price && won(price)].filter(Boolean).join(' · ') || '상담 종류를 골라 주세요']
                                         : [h('b', {}, '시간을 골라 주세요'), '']),
       h('button', { type: 'button', class: 'btn', disabled: busy, on: { click: submit } }, busy ? '예약하는 중…' : '예약하기'))),
   );
@@ -185,8 +209,8 @@ async function submit() {
   }
   busy = true; render();
   try {
-    await store.book(r.data);
-    done(r.data);
+    const id = await store.book(r.data);
+    done(r.data, id);
   } catch (e) {
     busy = false;
     if (e.message === 'taken') {
@@ -204,17 +228,49 @@ async function submit() {
   }
 }
 
-function done(d) {
+// 입금 안내 — 금액·기한·계좌와 [이체하기](계좌번호를 복사하고, 휴대폰이면 토스 앱의 보내기 화면을 연다)·[입금했어요]
+function payBox(d, id) {
+  const acc = settings.account || {};
+  const digits = String(acc.number || '').replace(/\D/g, '');
+  const hint = h('p', { class: 'hint', style: 'margin:10px 0 0' });
+  const copy = async () => { try { await navigator.clipboard.writeText(digits); return true; } catch (e) { return false; } };
+  const send = async () => {
+    const ok = await copy();
+    hint.textContent = ok ? '계좌번호를 복사했어요. 은행 앱에서 붙여 넣어 이체해 주세요.' : '계좌번호를 길게 눌러 복사해 주세요.';
+    if (/Android|iPhone|iPad/i.test(navigator.userAgent))
+      location.href = `supertoss://send?amount=${d.price}&bank=${encodeURIComponent(acc.bank)}&accountNo=${digits}&origin=qr`;
+  };
+  return h('div', { class: 'paybox' },
+    h('p', { class: 'amt serif' }, won(d.price)),
+    h('p', { class: 'due' }, `${dueLabel(Date.now(), settings.payHours)}까지 입금해 주세요`),
+    digits ? [
+      h('p', { class: 'acc' }, `${acc.bank} ${acc.number}`, acc.holder && h('small', {}, `예금주 ${acc.holder}`)),
+      h('div', { class: 'payact' },
+        h('button', { type: 'button', class: 'btn', on: { click: send } }, '이체하기'),
+        h('button', { type: 'button', class: 'btn line', on: { click: async (e) => { e.target.textContent = (await copy()) ? '복사했어요' : '복사하지 못했어요'; } } }, '계좌번호 복사')),
+      hint,
+    ] : h('p', { class: 'acc' }, '입금 계좌는 문자로 알려 드릴게요.'),
+    h('button', { type: 'button', class: 'btn line wide', on: { click: async (e) => {
+      e.target.disabled = true;
+      try { await store.claim(id); e.target.textContent = '알려 주셔서 고마워요. 확인한 뒤 문자 드릴게요'; }
+      catch (x) { console.error(x); e.target.disabled = false; e.target.textContent = '다시 눌러 주세요'; }
+    } } }, '입금했어요'));
+}
+
+function done(d, id) {
+  const pay = d.price > 0 && settings.payHours > 0;
   app.replaceChildren(h('div', { class: 'done' },
     h('div', { class: 'seal serif', 'aria-hidden': 'true' }, '約'),
-    h('h1', { class: 'serif' }, '예약을 받았어요'),
-    h('p', { class: 'lead' }, '확인한 뒤 적어 주신 번호로 연락드릴게요.'),
+    h('h1', { class: 'serif' }, pay ? '입금하시면 예약이 확정돼요' : '예약을 받았어요'),
+    h('p', { class: 'lead' }, pay ? '입금을 확인하면 적어 주신 번호로 문자를 드릴게요.' : '확인한 뒤 적어 주신 번호로 연락드릴게요.'),
+    pay && payBox(d, id),
     h('div', { class: 'receipt' },
       h('div', {}, h('span', {}, '날짜'), dayLabel(d.day)),
       h('div', {}, h('span', {}, '시간'), f.slot.label),
       h('div', {}, h('span', {}, '상담'), `${d.type} · ${d.method}`),
       h('div', {}, h('span', {}, '이름'), d.name),
       h('div', {}, h('span', {}, '연락처'), normPhone(d.phone))),
+    pay && h('ul', { class: 'refund' }, (settings.refund || []).map((t) => h('li', {}, t))),
     settings.notice && h('p', { class: 'notice' }, '※ ' + settings.notice)));
   window.scrollTo(0, 0);
 }

@@ -5,6 +5,8 @@
 //   booking_slots/{YYYYMMDD-HHMM}  찬 칸. { bookingId, day } 또는 관리자가 막은 { blocked:true, day }. 누구나 읽는다
 //                                   (이름·연락처는 없다). 문서 id 가 칸이라 같은 칸에 두 예약이 들어갈 수 없다
 //   bookings/{id}              예약 내용. 손님은 새로 쓰기만, 읽기·고치기·지우기는 관리자만
+//                              status: new(선입금이면 입금 대기) · ok(확정) · expired(입금 기한이 지나 서버가 칸을 풂).
+//                              price(상담료)·payer(입금자 이름), claimed(손님이 [입금했어요]를 누름 — 서버가 기한으로 풀지 않는다)
 //   booking_busy/public        숙소(마음엔뜰) 손님이 머무는 날 { days:[YYYYMMDD], report, updatedAt }. 서버(functions/booking_ical)가 쓴다
 //   booking_private/gcal       상담 일정을 적을 구글 캘린더 { calendarId }, gcal_status 는 서버가 적는 연결 결과. 관리자만
 //   booking_private/ical       숙소 달력 iCal 링크 { urls(숙박 사이트), calendarUrls(어머님 구글 캘린더), blockCheckout }. 관리자만
@@ -16,6 +18,9 @@ const SDK = 'https://www.gstatic.com/firebasejs/10.14.1/';
 export function mergeSettings(s) {
   const out = { ...DEFAULTS, ...(s || {}) };
   out.weekly = { ...DEFAULTS.weekly, ...((s && s.weekly) || {}) };
+  // 상담료를 넣기 전에 저장한 설정이면(prices 없음) 상담 종류는 새 목록으로 — 한 번 저장하면 그 값이 앞선다
+  if (s && !s.prices) { out.types = DEFAULTS.types; out.birthRequired = DEFAULTS.birthRequired; }
+  out.account = { ...DEFAULTS.account, ...((s && s.account) || {}) };
   return out;
 }
 
@@ -64,13 +69,15 @@ async function fireStore() {
       }
       return ref.id;
     },
+    // 손님이 [입금했어요]를 누름 — 규칙이 이 한 칸만 바꾸게 한다
+    claim(id) { return fs.updateDoc(fs.doc(bookCol, id), { claimed: true }); },
   };
 
   // 관리 화면만 쓰는 것 — 로그인 모듈은 이때 불러온다
   st.admin = async () => {
     const au = await import(SDK + 'firebase-auth.js');
     const auth = au.getAuth(fa);
-    const toB = (d) => { const v = d.data(); return { id: d.id, ...v, atMs: v.at ? v.at.toMillis() : 0 }; };
+    const toB = (d) => { const v = d.data(); return { id: d.id, ...v, atMs: v.at ? v.at.toMillis() : 0, createdMs: v.createdAt ? v.createdAt.toMillis() : 0 }; };
     return {
       onUser(cb) { return au.onAuthStateChanged(auth, (u) => cb(u ? { uid: u.uid, email: u.email } : null)); },
       signIn() { return au.signInWithPopup(auth, new au.GoogleAuthProvider()); },
@@ -117,6 +124,7 @@ function demoStore() {
   const slots = new Map();
   const books = new Map();
   let settings = mergeSettings(null);
+  settings.account = { bank: '케이뱅크', number: '000-000-000000', holder: '예금주' };   // 시험용 계좌
   let seq = 0;
   const listeners = new Set();
   const fire = () => listeners.forEach((f) => f());
@@ -124,16 +132,20 @@ function demoStore() {
   const kst = new Date(now + 9 * 3600e3);
   const base = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate()) - 9 * 3600e3;
   const ymdAt = (ms) => { const t = new Date(ms + 9 * 3600e3); return `${t.getUTCFullYear()}${String(t.getUTCMonth() + 1).padStart(2, '0')}${String(t.getUTCDate()).padStart(2, '0')}`; };
-  const sample = [[1, '14:00', '사주', '전화 상담', '예시A', '010-1234-5678', '1990.03.15 양력 07:00 · 여성', '이직운이 궁금해요'],
-                  [1, '16:00', '타로', '방문 상담', '예시B', '010-2222-3333', '', ''],
-                  [2, '10:00', '작명', '방문 상담', '예시C', '010-4444-5555', '2026.12.01 양력 15:20 · 남성', '아기 이름']];
+  const sample = [[1, '14:00', '일반 사주 상담', '전화 상담', '예시A', '010-1234-5678', '1990.03.15 양력 07:00 · 여성', '이직운이 궁금해요'],
+                  [1, '16:00', '타로 - 질문 1', '방문 상담', '예시B', '010-2222-3333', '', ''],
+                  [2, '10:00', '작명', '방문 상담', '예시C', '010-4444-5555', '2026.12.01 양력 15:20 · 남성', '아기 이름'],
+                  [2, '15:00', '사주 궁합 상담', '전화 상담', '예시D', '010-6666-7777', '1988.07.02 음력 시각 모름 · 남성', '']];
+  const state = ['ok', 'new', 'new', 'expired'];   // 확정 · 입금 대기(입금했다고 알림) · 입금 대기 · 기한 지남
   for (const [dd, hhmm, type, method, name, phone, birth, memo] of sample) {
     const ymd = ymdAt(base + dd * 864e5 + 12 * 3600e3);
     const id = 'demo' + (++seq);
     const slot = `${ymd}-${hhmm.replace(':', '')}`;
     const at = base + dd * 864e5 + (+hhmm.slice(0, 2)) * 3600e3;
-    slots.set(slot, { bookingId: id, day: ymd });
-    books.set(id, { id, slot, day: ymd, time: hhmm, atMs: at, type, method, name, phone, birth, memo, src: 'sms', status: dd === 1 ? 'ok' : 'new' });
+    const status = state[seq - 1];
+    if (status !== 'expired') slots.set(slot, { bookingId: id, day: ymd });
+    books.set(id, { id, slot, day: ymd, time: hhmm, atMs: at, type, method, name, phone, birth, memo, src: 'sms', status,
+      price: settings.prices[type], claimed: seq === 2, createdMs: now - seq * 12 * 60e3 });
   }
   const sorted = () => [...books.values()].sort((a, b) => a.atMs - b.atMs);
   // 시험용 숙소 손님: 사흘 뒤 하루 머묾
@@ -149,10 +161,11 @@ function demoStore() {
       if (slots.has(data.slot)) throw new Error('taken');
       const id = 'demo' + (++seq);
       slots.set(data.slot, { bookingId: id, day: data.day });
-      books.set(id, { id, ...data, status: 'new' });
+      books.set(id, { id, ...data, status: 'new', createdMs: Date.now() });
       fire();
       return id;
     },
+    async claim(id) { if (books.has(id)) books.get(id).claimed = true; fire(); },
   };
   st.admin = async () => {
     let user = null; let userCb = () => {};

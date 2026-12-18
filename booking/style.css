@@ -94,3 +94,19 @@ div.f { margin:0 0 14px; }
 .timerow input[type=time]:disabled { color:#B9AF9E; background:transparent; border-style:dashed; }
 .chk { display:flex; gap:8px; align-items:center; font-size:15px; }
 .chk input { width:18px; height:18px; accent-color:var(--ink); }
+
+/* 상담 종류와 상담료, 입금 안내(2026-12-18) */
+.types { display:grid; gap:8px; }
+.chip.type { display:flex; justify-content:space-between; align-items:center; gap:12px; width:100%; text-align:left; padding:13px 16px; }
+.chip.type b { font-weight:600; white-space:nowrap; }
+.agree dd ul { margin:0; padding-left:18px; }
+.paybox { background:var(--white); border:1px solid var(--ink); border-radius:6px; padding:22px 18px; margin:24px 0 0; }
+.paybox p { margin:0; }
+.paybox .amt { font-size:30px; font-weight:700; }
+.paybox .due { color:var(--seal); font-weight:600; margin-top:4px; }
+.paybox .acc { font-size:17px; font-weight:600; margin-top:18px; }
+.paybox .acc small { display:block; font-size:13px; font-weight:400; color:var(--sub); margin-top:2px; }
+.payact { display:flex; gap:8px; margin-top:14px; }
+.payact .btn { flex:1; padding:14px 10px; }
+.btn.wide { width:100%; margin-top:14px; white-space:normal; }
+.refund { text-align:left; color:var(--sub); font-size:14px; padding-left:20px; margin:0 0 14px; }

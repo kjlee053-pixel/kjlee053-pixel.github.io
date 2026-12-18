@@ -1,6 +1,6 @@
 // 사장님 예약 관리 화면 — 구글 로그인, 관리자(firestore.rules 의 ADMIN_UID)만 예약을 읽는다. ?demo=1 은 시험용
 import { openStore, configured } from './store.js';
-import { dayList, slotList, dayLabel, timeLabel, parseRanges, formatRanges, kstParts, kstMs, ymdOf } from './slots.js';
+import { dayList, slotList, dayLabel, timeLabel, parseRanges, formatRanges, kstParts, kstMs, ymdOf, won, dueLabel, LIMIT } from './slots.js';
 import { DEFAULTS } from './config.js';
 
 const DEMO = new URLSearchParams(location.search).get('demo') === '1';
@@ -105,19 +105,30 @@ function listView() {
 
 function bookingCard(b) {
   const tel = b.phone.replace(/\D/g, '');
+  // 선입금 — 새 예약은 '입금 대기', 손님이 [입금했어요]를 누르면 '입금했다고 알림', 기한이 지나 서버가 칸을 풀면 '기한 지남'
+  const wait = b.status === 'new' && b.price > 0;
+  const gone = b.status === 'expired';
+  const due = wait && b.createdMs && settings.payHours > 0 ? dueLabel(b.createdMs, settings.payHours, Date.now()) : '';
+  const acc = settings.account || {};
+  const guide = wait && acc.number && `[케이제이포춘] ${dayLabel(b.day)} ${timeLabel(b.time)} ${b.type} 예약을 받았어요. `
+    + `${due ? due + '까지 ' : ''}${acc.bank} ${acc.number}${acc.holder ? `(${acc.holder})` : ''}로 ${won(b.price)}을 입금하시면 예약이 확정돼요.`;
+  const tag = gone ? h('span', { class: 'tag' }, '기한 지남') : b.status === 'ok' ? h('span', { class: 'tag ok' }, '확정')
+    : wait ? h('span', { class: 'tag new' }, b.claimed ? '입금했다고 알림' : '입금 대기') : h('span', { class: 'tag new' }, '새 예약');
   return h('div', { class: 'bk' },
     h('div', { class: 't' }, timeLabel(b.time)),
     h('div', {},
-      h('div', { class: 'who' }, b.name, b.status === 'new' ? h('span', { class: 'tag new' }, '새 예약') : h('span', { class: 'tag ok' }, '확정')),
+      h('div', { class: 'who' }, b.name, tag),
       h('div', { class: 'meta' }, `${b.type} · ${b.method}`, b.src ? ` · ${b.src}` : ''),
-      h('div', { class: 'meta' }, h('a', { href: `tel:${tel}` }, b.phone), ' · ', h('a', { href: `sms:${tel}` }, '문자')),
+      b.price > 0 && h('div', { class: 'meta' }, `상담료 ${won(b.price)}`, b.payer ? ` · 입금자 ${b.payer}` : '', due && !b.claimed ? ` · ${due}까지` : ''),
+      h('div', { class: 'meta' }, h('a', { href: `tel:${tel}` }, b.phone), ' · ', h('a', { href: `sms:${tel}` }, '문자'),
+        guide && [' · ', h('a', { href: `sms:${tel}?&body=${encodeURIComponent(guide)}` }, '입금 안내 문자')]),
       b.birth && h('div', { class: 'meta' }, '생년월일시 ', b.birth),
       b.memo && h('div', { class: 'memo' }, b.memo)),
     h('div', { class: 'act' },
-      b.status === 'new' && h('button', { class: 'btn small', on: { click: () => adm.setStatus(b.id, 'ok') } }, '확정'),
+      b.status === 'new' && h('button', { class: 'btn small', on: { click: () => adm.setStatus(b.id, 'ok') } }, wait ? '입금 확인' : '확정'),
       h('button', { class: 'btn small danger', on: { click: () => {
         if (confirm(`${dayLabel(b.day)} ${timeLabel(b.time)} ${b.name} 님 예약을 지울까요? 그 시간은 다시 예약을 받아요.`)) adm.cancel(b).catch((e) => alert('지우지 못했어요. ' + e.message));
-      } } }, '취소')));
+      } } }, gone ? '지우기' : '취소')));
 }
 
 function blockView() {
@@ -149,6 +160,8 @@ function settingsView() {
   const fld = (label, el) => h('label', { class: 'f' }, h('span', {}, label), el);
   const ref = {};
   const inp = (key, value, attrs = {}) => (ref[key] = h('input', { type: 'text', value, ...attrs }));
+  const area = (key, value, rows) => { const el = h('textarea', { rows }); el.value = value; return (ref[key] = el); };
+  const typeText = s.types.map((t) => ((s.prices || {})[t] ? `${t} = ${s.prices[t]}` : t)).join('\n');
   const closedText = (s.closed || []).map((y) => `${y.slice(0, 4)}-${y.slice(4, 6)}-${y.slice(6)}`).join(', ');
   const err = h('p', { class: saveMsg.startsWith('저장했어요') ? 'hint' : 'err' }, saveMsg);
   const save = async () => {
@@ -163,7 +176,22 @@ function settingsView() {
         if (!m) throw new Error(`쉬는 날 '${d}' 를 2026-12-25 처럼 적어 주세요`);
         return `${m[1]}${m[2].padStart(2, '0')}${m[3].padStart(2, '0')}`;
       });
-      const next = { types: list(ref.types.value), methods: list(ref.methods.value), weekly,
+      // 상담 종류는 한 줄에 하나, '이름 = 금액'(이름에 쉼표가 들어가도 되게)
+      const types = [], prices = {};
+      for (const line of ref.types.value.split('\n')) {
+        const i = line.lastIndexOf('=');
+        const name = (i < 0 ? line : line.slice(0, i)).trim();
+        if (!name) continue;
+        if (name.length > LIMIT.type) throw new Error(`상담 이름 '${name}' 은 ${LIMIT.type}자까지예요`);
+        const p = i < 0 ? 0 : Number(line.slice(i + 1).replace(/[,원\s]/g, ''));
+        if (!Number.isInteger(p) || p < 0 || p > 10000000) throw new Error(`'${name}' 의 금액을 숫자로 적어 주세요`);
+        types.push(name);
+        if (p > 0) prices[name] = p;
+      }
+      const text = (k, max) => ref[k].value.trim().slice(0, max);
+      const next = { types, prices, birthRequired: (s.birthRequired || []).filter((t) => types.includes(t)), methods: list(ref.methods.value), weekly,
+        payHours: num('payHours', 0, 72), account: { bank: text('bank', 20), number: text('accNo', 30), holder: text('holder', 20) },
+        refund: ref.refund.value.split('\n').map((x) => x.trim().slice(0, 100)).filter(Boolean).slice(0, 6),
         slotMin: num('slotMin', 15, 240), daysAhead: num('daysAhead', 1, 90), leadHours: num('leadHours', 0, 72),
         closed: closed.filter((y) => y >= ymdOf(kstParts(Date.now()))), notice: ref.notice.value.trim().slice(0, 200) };
       if (!next.types.length || !next.methods.length) throw new Error('상담 종류와 방식은 하나 이상 적어 주세요');
@@ -176,7 +204,7 @@ function settingsView() {
   };
   return h('div', { style: 'max-width:640px' },
     h('p', { class: 'hint', style: 'margin:18px 0' }, '여기서 바꾼 값은 손님 화면에 바로 반영돼요.'),
-    fld('상담 종류 (쉼표로 나눠요)', inp('types', s.types.join(', '))),
+    fld('상담 종류와 상담료 (한 줄에 하나, 이름 = 금액)', area('types', typeText, Math.max(4, s.types.length + 1))),
     fld('상담 방식 (쉼표로 나눠요)', inp('methods', s.methods.join(', '))),
     h('p', { style: 'font-weight:700;margin:20px 0 4px' }, '요일마다 여는 시간'),
     h('p', { class: 'hint', style: 'margin:0 0 10px' }, '10:00-12:00, 13:00-19:00 처럼 적어요. 비우면 그 요일은 쉬어요.'),
@@ -187,6 +215,14 @@ function settingsView() {
       fld('몇 시간 뒤부터 받기', inp('leadHours', String(s.leadHours), { inputmode: 'numeric' }))),
     fld('쉬는 날 (쉼표로 나눠요)', inp('closed', closedText, { placeholder: '2026-12-25, 2027-01-01' })),
     fld('손님 화면 안내 문구', inp('notice', s.notice || '', { maxlength: 200 })),
+    h('p', { style: 'font-weight:700;margin:20px 0 4px' }, '선입금'),
+    h('p', { class: 'hint', style: 'margin:0 0 10px' }, '예약한 뒤 이 시간 안에 입금이 없으면 예약이 저절로 풀려요. 0 이면 선입금을 받지 않아요.'),
+    fld('입금 기한 (시간)', inp('payHours', String(s.payHours), { inputmode: 'numeric' })),
+    h('div', { class: 'row2' },
+      fld('은행', inp('bank', s.account.bank, { maxlength: 20 })),
+      fld('계좌번호', inp('accNo', s.account.number, { maxlength: 30, inputmode: 'numeric' })),
+      fld('예금주', inp('holder', s.account.holder, { maxlength: 20 }))),
+    fld('환불 규칙 (한 줄에 하나)', area('refund', (s.refund || []).join('\n'), 4)),
     h('p', {}, h('button', { class: 'btn', on: { click: save } }, '저장')), err,
     gcalSection(),
     icalSection());

@@ -120,7 +120,17 @@ export function parseBirth(form, required, nowYear = kstParts(Date.now()).y) {
 }
 
 // 예약 문서 — Firestore 규칙(firestore.rules 의 bookings)과 같은 모양·길이 제한
-export const LIMIT = { name: 20, phone: 13, birth: 40, memo: 300, type: 20, method: 20, src: 10 };
+export const LIMIT = { name: 20, phone: 13, birth: 40, memo: 300, type: 20, method: 20, src: 10, payer: 20 };
+// 상담료와 선입금 — 금액이 있는 상담이고 입금 기한(payHours)이 있으면 선입금
+export const won = (n) => `${Number(n).toLocaleString('ko-KR')}원`;
+export const priceOf = (settings, type) => { const p = (settings.prices || {})[type]; return Number.isInteger(p) && p > 0 ? p : 0; };
+export const payOn = (settings, type) => settings.payHours > 0 && priceOf(settings, type) > 0;
+// 입금 기한 — '오늘 오후 3:20' (날이 넘어가면 '내일 …')
+export function dueLabel(fromMs, payHours, nowMs = fromMs) {
+  const p = kstParts(fromMs + payHours * 3600e3);
+  const same = ymdOf(p) === ymdOf(kstParts(nowMs));
+  return `${same ? '오늘' : `${p.m}월 ${p.d}일`} ${timeLabel(`${pad(p.hh)}:${pad(p.mi)}`)}`;
+}
 export function makeBooking(form, slot, settings) {
   const err = [];
   const name = String(form.name || '').trim();
@@ -132,6 +142,9 @@ export function makeBooking(form, slot, settings) {
   if (!settings.methods.includes(form.method)) err.push('method');
   if (!slot || slot.state !== 'free') err.push('slot');
   if (!form.agree) err.push('agree');
+  const price = priceOf(settings, form.type);
+  if (payOn(settings, form.type) && !form.agreePay) err.push('pay');
+  const payer = String(form.payer || '').trim().slice(0, LIMIT.payer);
   const bi = parseBirth(form, (settings.birthRequired || []).includes(form.type));
   err.push(...bi.err);
   const memo = String(form.memo || '').trim().slice(0, LIMIT.memo);
@@ -139,6 +152,7 @@ export function makeBooking(form, slot, settings) {
   return { data: {
     slot: slot.id, day: slot.id.slice(0, 8), time: slot.hhmm, atMs: slot.at,
     type: form.type, method: form.method, name, phone, memo, ...bi.data,
+    ...(price ? { price } : {}), ...(price && payer ? { payer } : {}),
     src: String(form.src || '').replace(/[^a-z0-9_-]/gi, '').slice(0, LIMIT.src),
   } };
 }
