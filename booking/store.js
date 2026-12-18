@@ -18,10 +18,19 @@ const SDK = 'https://www.gstatic.com/firebasejs/10.14.1/';
 export function mergeSettings(s) {
   const out = { ...DEFAULTS, ...(s || {}) };
   out.weekly = { ...DEFAULTS.weekly, ...((s && s.weekly) || {}) };
+  // Firestore 는 배열 안의 배열을 못 담아, 여는 시간은 '08:00-20:00' 글로 저장한다(packSettings) — 읽을 때 [시작, 끝]으로 되돌린다
+  for (const k of Object.keys(out.weekly)) out.weekly[k] = (out.weekly[k] || []).map((r) => (typeof r === 'string' ? r.split('-') : r));
   // 상담료를 넣기 전에 저장한 설정이면(prices 없음) 상담 종류는 새 목록으로 — 한 번 저장하면 그 값이 앞선다
   if (s && !s.prices) { out.types = DEFAULTS.types; out.birthRequired = DEFAULTS.birthRequired; }
   out.account = { ...DEFAULTS.account, ...((s && s.account) || {}) };
   return out;
+}
+
+// 저장할 모양 — 여는 시간의 [시작, 끝]을 '시작-끝' 글로(2026-12-18 설정 저장이 '배열 안의 배열'로 막혀서)
+export function packSettings(s) {
+  const weekly = {};
+  for (const [k, list] of Object.entries(s.weekly || {})) weekly[k] = (list || []).map((r) => (Array.isArray(r) ? r.join('-') : r));
+  return { ...s, weekly };
 }
 
 export async function openStore(demo) {
@@ -100,7 +109,7 @@ async function fireStore() {
       },
       block(id) { return fs.setDoc(fs.doc(slotsCol, id), { blocked: true, day: id.slice(0, 8) }); },
       unblock(id) { return fs.deleteDoc(fs.doc(slotsCol, id)); },
-      saveSettings(s) { return fs.setDoc(SET, s); },
+      saveSettings(s) { return fs.setDoc(SET, packSettings(s)); },
       watchBusy(cb, onErr) { return fs.onSnapshot(BUSY, (s) => cb(s.exists() ? s.data() : {}), onErr); },
       async ical() { const s = await fs.getDoc(ICAL); return s.exists() ? s.data() : { urls: [], calendarUrls: [], blockCheckout: true }; },
       saveIcal(v) { return fs.setDoc(ICAL, v); },
@@ -179,7 +188,7 @@ function demoStore() {
       async cancel(bk) { books.delete(bk.id); if (slots.get(bk.slot)?.bookingId === bk.id) slots.delete(bk.slot); fire(); },
       async block(id) { slots.set(id, { blocked: true, day: id.slice(0, 8) }); fire(); },
       async unblock(id) { slots.delete(id); fire(); },
-      async saveSettings(s) { settings = mergeSettings(s); fire(); },
+      async saveSettings(s) { settings = mergeSettings(JSON.parse(JSON.stringify(packSettings(s)))); fire(); },
       watchBusy(cb) { const f = () => cb(busy); listeners.add(f); f(); return () => listeners.delete(f); },
       async ical() { return ical; },
       async gcal() { return gcalId; },
