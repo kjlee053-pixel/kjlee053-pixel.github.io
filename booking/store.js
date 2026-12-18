@@ -23,9 +23,11 @@ export function mergeSettings(s) {
   // 상담료를 넣기 전에 저장한 설정이면(prices 없음) 상담 종류는 새 목록으로 — 한 번 저장하면 그 값이 앞선다
   if (s && !s.prices) { out.types = DEFAULTS.types; out.birthRequired = DEFAULTS.birthRequired; }
   out.account = { ...DEFAULTS.account, ...((s && s.account) || {}) };
-  // 2026-12-18 사용자 "토요일과 일요일은 기본적으로 예약을 막아놓아줘", "3월까지는 선택할 수 있도록" — 그 전에 저장한 설정(v 없음)에는
-  // 토·일 쉼과 90일을 덮는다. 관리 화면에서 한 번 저장하면 v 가 2 가 되어 그때부터는 저장한 값을 그대로 쓴다
-  if (s && !(s.v >= 2)) { out.weekly[0] = []; out.weekly[6] = []; out.daysAhead = DEFAULTS.daysAhead; out.v = 1; }
+  // 옛 판으로 저장된 설정 고쳐 읽기(2026-12-18). 관리 화면에서 저장하면 v 가 3 이 되어 그때부터는 저장한 값을 그대로 쓴다
+  //   v 없음: 21일로 저장돼 있어 90일로(사용자 "3월까지는 선택할 수 있도록")
+  //   v 2: 토·일을 쉬게 하던 때 저장한 것 — 토·일이 둘 다 비어 있으면 다시 연다(사용자 "원래대로 돌려놔줘")
+  if (s && !(s.v >= 2)) out.daysAhead = DEFAULTS.daysAhead;
+  if (s && s.v === 2 && !out.weekly[0].length && !out.weekly[6].length) { out.weekly[0] = DEFAULTS.weekly[0]; out.weekly[6] = DEFAULTS.weekly[6]; }
   return out;
 }
 
