@@ -93,11 +93,18 @@ function listView() {
   const groups = new Map();
   for (const b of bookings) { if (!groups.has(b.day)) groups.set(b.day, []); groups.get(b.day).push(b); }
   const newN = bookings.filter((b) => b.status === 'new').length;
+  // 입금 안내 일괄 전송(2026-12-18 사용자 "예약이 갑자기 몰리면 … 일괄 전송 버튼") — 입금 대기인 손님 모두를 받는 사람으로,
+  // 계좌 안내를 적어 둔 문자 창을 연다. 보내기는 사장님이 누른다. 금액·기한은 손님마다 달라 글에 넣지 않는다
+  const acc = settings.account || {};
+  const waiting = [...new Set(bookings.filter((b) => b.status === 'new' && b.price > 0 && !b.claimed).map((b) => b.phone.replace(/\D/g, '')))];
+  const bulkText = `[케이제이포춘] 예약을 받았어요. 예약하신 뒤 ${settings.payHours}시간 안에 ${acc.bank} ${acc.number}${acc.holder ? `(${acc.holder})` : ''}로 상담료를 입금하시면 예약이 확정돼요.`;
+  const bulkHref = (/iPhone|iPad|Mac/i.test(navigator.userAgent) ? `sms:/open?addresses=${waiting.join(',')}&body=` : `sms:${waiting.join(',')}?body=`) + encodeURIComponent(bulkText);
   return h('div', {},
     h('p', { class: 'hint', style: 'margin-top:18px' }, '문자로 보낼 예약 링크'),
     h('div', { class: 'linkbox' }, h('input', { type: 'text', value: link, readonly: true }),
       h('button', { class: 'btn small line', on: { click: (e) => { navigator.clipboard?.writeText(link); e.target.textContent = '복사했어요'; } } }, '복사')),
     h('p', { class: 'hint' }, '이 창을 열어 두면 새 예약이 바로 나타나요.' + (newN ? ` 확인 안 한 예약 ${newN}건.` : '')),
+    waiting.length > 1 && acc.number && h('p', {}, h('a', { class: 'btn small line', style: 'display:inline-block;text-decoration:none', href: bulkHref }, `입금 안내 일괄 전송 (${waiting.length}명)`)),
     bookings.length === 0 ? h('p', { class: 'empty' }, '오늘부터 잡힌 예약이 없어요.') :
     [...groups].map(([day, list]) => [
       h('div', { class: 'dayhead' }, dayLabel(day), h('small', {}, `${list.length}건`)),
