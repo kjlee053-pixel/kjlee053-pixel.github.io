@@ -111,8 +111,12 @@ function bookingCard(b) {
   const gone = b.status === 'expired';
   const due = wait && b.createdMs && settings.payHours > 0 ? dueLabel(b.createdMs, settings.payHours, Date.now()) : '';
   const acc = settings.account || {};
-  const guide = wait && acc.number && `[케이제이포춘] ${dayLabel(b.day)} ${timeLabel(b.time)} ${b.type} 예약을 받았어요. `
-    + `${due ? due + '까지 ' : ''}${acc.bank} ${acc.number}${acc.holder ? `(${acc.holder})` : ''}로 ${won(b.price)}을 입금하시면 예약이 확정돼요.`;
+  // [문자]를 누르면 문자 창에 입금할 은행·계좌번호가 미리 적힌다(2026-12-18 사용자). 입금 대기면 기한과 금액까지
+  const accLine = acc.number ? `${acc.bank} ${acc.number}${acc.holder ? `(${acc.holder})` : ''}` : '';
+  const guide = !accLine ? '' : wait
+    ? `[케이제이포춘] ${dayLabel(b.day)} ${timeLabel(b.time)} ${b.type} 예약을 받았어요. ${due ? due + '까지 ' : ''}${accLine}로 ${won(b.price)}을 입금하시면 예약이 확정돼요.`
+    : `[케이제이포춘] 입금 계좌는 ${accLine}${b.price > 0 ? `, 상담료는 ${won(b.price)}` : ''}이에요.`;
+  const sms = `sms:${tel}` + (guide ? `?&body=${encodeURIComponent(guide)}` : '');
   const tag = gone ? h('span', { class: 'tag' }, '기한 지남') : b.status === 'ok' ? h('span', { class: 'tag ok' }, '확정')
     : wait ? h('span', { class: 'tag new' }, b.claimed ? '입금했다고 알림' : '입금 대기') : h('span', { class: 'tag new' }, '새 예약');
   return h('div', { class: 'bk' },
@@ -121,8 +125,7 @@ function bookingCard(b) {
       h('div', { class: 'who' }, b.name, tag),
       h('div', { class: 'meta' }, `${b.type} · ${b.method}`, b.src ? ` · ${b.src}` : ''),
       b.price > 0 && h('div', { class: 'meta' }, `상담료 ${won(b.price)}`, b.payer ? ` · 입금자 ${b.payer}` : '', due && !b.claimed ? ` · ${due}까지` : ''),
-      h('div', { class: 'meta' }, h('a', { href: `tel:${tel}` }, b.phone), ' · ', h('a', { href: `sms:${tel}` }, '문자'),
-        guide && [' · ', h('a', { href: `sms:${tel}?&body=${encodeURIComponent(guide)}` }, '입금 안내 문자')]),
+      h('div', { class: 'meta' }, h('a', { href: `tel:${tel}` }, b.phone), ' · ', h('a', { href: sms }, '문자')),
       b.birth && h('div', { class: 'meta' }, '생년월일시 ', b.birth),
       b.memo && h('div', { class: 'memo' }, b.memo)),
     h('div', { class: 'act' },
