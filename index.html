@@ -55,6 +55,11 @@
   .cta { display:flex; flex-wrap:wrap; align-items:center; gap:18px; margin-top:34px; }
   .btn { display:inline-flex; align-items:center; gap:10px; background:var(--ink); color:#F6F2EA; padding:14px 22px; border-radius:4px; font-weight:600; font-size:15px; }
   .btn small { opacity:.65; font-weight:500; }
+  .btn.line { background:transparent; color:var(--ink); border:1px solid var(--ink); padding:13px 22px; }
+  .topnav { display:flex; align-items:center; gap:10px; }
+  .soon.book { color:var(--ink); border-color:var(--ink); font-weight:600; text-decoration:none; }
+  .soon, .brand { white-space:nowrap; }
+  @media (max-width:480px) { .topnav .soon:not(.book) { display:none; } }
   .tlink { font-size:15px; text-decoration:none; border-bottom:1px solid var(--ink); padding-bottom:2px; }
 
   .shot { position:relative; }
@@ -138,7 +143,11 @@
 
 <header class="wrap top">
   <a class="brand serif" href="/"><img src="assets/emblem.png" alt="">KJ 만세력</a>
-  <a class="soon" href="https://play.google.com/store/apps/details?id=com.kjlee.kjfortune&amp;referrer=utm_source%3Dkjfortune.co.kr%26utm_medium%3Dwebsite" style="text-decoration:none">2026년 11월 21일 출시</a>
+  <div class="topnav">
+    <!-- 상담 예약(2026-12-18 사용자 "홈페이지에서 상담 예약 버튼을 클릭해서 상담하도록") — from=home 이 예약에 남는다 -->
+    <a class="soon book" href="booking/?from=home">상담 예약</a>
+    <a class="soon" href="https://play.google.com/store/apps/details?id=com.kjlee.kjfortune&amp;referrer=utm_source%3Dkjfortune.co.kr%26utm_medium%3Dwebsite" style="text-decoration:none">2026년 11월 21일 출시</a>
+  </div>
 </header>
 
 <main>
@@ -150,6 +159,7 @@
       <div class="cta">
         <!-- 2026-11-21 출시 — 플레이 링크. referrer 를 달아 플레이 콘솔 획득 보고서에서 홈페이지를 거친 설치가 보인다 -->
         <a class="btn" href="https://play.google.com/store/apps/details?id=com.kjlee.kjfortune&amp;referrer=utm_source%3Dkjfortune.co.kr%26utm_medium%3Dwebsite">Google Play에서 받기 <small>Android</small></a>
+        <a class="btn line" href="booking/?from=home">상담 예약</a>
         <a class="tlink" href="https://www.youtube.com/@kjfortune221">유튜브에서 먼저 보기 →</a>
       </div>
     </div>

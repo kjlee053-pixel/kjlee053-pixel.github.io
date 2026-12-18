@@ -95,6 +95,23 @@ export function normPhone(s) {
 // 필수 상담(required)이거나 생년월일을 적었으면 네 가지를 모두 본다. 돌려주는 data 는 예약 문서에 그대로 들어간다:
 //   by·bm·bd, bh·bmin(모르면 -1), cal, sex, birth(관리 화면·캘린더에 보일 한 줄)
 export const CAL_NAME = { solar: '양력', lunar: '음력', leap: '음력 윤달' };
+// 태어난 시각 — 손으로 적은 글을 'HH:MM' 으로(2026-12-18 사용자 "시계가 너무 복잡해 직접 입력으로").
+// '15:20' '1520' '7시 5분' '오후 3시 20분' '밤 11시' '3:20pm'. 읽지 못하면 null
+export function parseTime(text) {
+  const s = String(text || '').trim().toLowerCase();
+  if (!s) return null;
+  const pm = /오후|저녁|밤|pm|p\.m/.test(s), am = /오전|새벽|아침|am|a\.m/.test(s);
+  const t = s.replace(/오전|오후|새벽|아침|저녁|밤|낮|[ap]\.?m\.?/g, ' ').replace(/시\s*반$/, '시 30분').trim();
+  let m = t.match(/^(\d{1,2})\s*(?:시|:|\.|\s)\s*(\d{1,2})\s*분?$/) || t.match(/^(\d{1,2})\s*시?$/);
+  if (!m) { const c = t.match(/^(\d{1,2})(\d{2})$/); if (c) m = c; }
+  if (!m) return null;
+  let hh = +m[1]; const mi = m[2] == null ? 0 : +m[2];
+  if ((pm || am) && (hh < 1 || hh > 12)) { if (!(pm && hh > 12 && hh < 24)) return null; }
+  if (pm && hh < 12) hh += 12;
+  if (am && hh === 12) hh = 0;
+  if (hh > 23 || mi > 59) return null;
+  return `${pad(hh)}:${pad(mi)}`;
+}
 export const SEX_NAME = { m: '남성', f: '여성' };
 export function parseBirth(form, required, nowYear = kstParts(Date.now()).y) {
   const raw = String(form.birthDate || '').trim();
@@ -110,8 +127,8 @@ export function parseBirth(form, required, nowYear = kstParts(Date.now()).y) {
   if (!SEX_NAME[form.sex]) err.push('sex');
   let bh = -1, bmin = -1;
   if (!form.noTime) {
-    const t = String(form.birthTime || '').match(/^(\d{1,2}):(\d{2})$/);
-    if (t && +t[1] < 24 && +t[2] < 60) { bh = +t[1]; bmin = +t[2]; } else err.push('btime');
+    const t = parseTime(form.birthTime);
+    if (t) { bh = +t.slice(0, 2); bmin = +t.slice(3); } else err.push('btime');
   }
   if (err.length) return { err, data: {} };
   const time = bh < 0 ? '시각 모름' : `${pad(bh)}:${pad(bmin)}`;

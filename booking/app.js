@@ -1,7 +1,7 @@
 // 손님 예약 화면. ?demo=1 이면 저장하지 않는 시험용, ?from=sms 처럼 붙이면 어디서 왔는지 예약에 남는다
 import { openStore } from './store.js';
 import { monthCal } from './cal.js';
-import { dayList, slotList, dayLabel, makeBooking, normPhone, won, priceOf, payOn, dueLabel, kstParts, ymdOf } from './slots.js';
+import { dayList, slotList, dayLabel, makeBooking, normPhone, won, priceOf, payOn, dueLabel, kstParts, ymdOf, parseTime, timeLabel } from './slots.js';
 
 const qs = new URLSearchParams(location.search);
 const DEMO = qs.get('demo') === '1';
@@ -115,6 +115,9 @@ function draw() {
   const input = (key, type, ph, extra = {}) => h('input', { type, value: f[key], placeholder: ph, class: errs.has(ERR_OF[key] || key) ? 'bad' : '', ...extra,
     on: { input: (e) => { f[key] = e.target.value; clearErr(ERR_OF[key] || key, e.target); } } });
 
+  // 적은 시각을 어떻게 읽었는지 바로 보인다(오전·오후를 헷갈리지 않게)
+  const timeRead = () => { const t = f.noTime ? null : parseTime(f.birthTime); return t ? `${timeLabel(t)} (${t})` : ''; };
+  const readTime = h('p', { class: 'hint timeread' }, timeRead());
   const prepay = settings.types.some((t) => payOn(settings, t));
   const price = priceOf(settings, f.type);
   app.replaceChildren(
@@ -144,18 +147,20 @@ function draw() {
       errs.has('phone') && h('p', { class: 'err', 'data-err': 'phone', style: 'margin:-8px 0 12px' }, '연락드릴 번호를 확인해 주세요.'),
       h('div', { class: 'birth' },
         h('p', { class: 'gt' }, `생년월일시 (${birthNote()})`),
-        h('label', { class: 'f' }, h('span', {}, '생년월일'), input('birthDate', 'text', '예) 1990.03.15', { maxlength: 12, inputmode: 'numeric' })),
-        errs.has('birth') && h('p', { class: 'err', 'data-err': 'birth', style: 'margin:-8px 0 12px' }, f.birthDate.trim() ? '생년월일을 1990.03.15 처럼 적어 주세요.' : `${f.type} 상담은 생년월일시가 있어야 준비할 수 있어요.`),
+        h('label', { class: 'f' }, h('span', {}, '생년월일'), input('birthDate', 'text', '예) 19900315', { maxlength: 12, inputmode: 'numeric' })),
+        errs.has('birth') && h('p', { class: 'err', 'data-err': 'birth', style: 'margin:-8px 0 12px' }, f.birthDate.trim() ? '생년월일을 19900315 처럼 숫자 여덟 자리로 적어 주세요.' : `${f.type} 상담은 생년월일시가 있어야 준비할 수 있어요.`),
         h('div', { class: 'f' }, h('span', { class: 'lab' }, '양력 · 음력'),
           pick([['solar', '양력'], ['lunar', '음력'], ['leap', '음력 윤달']], 'cal')),
         errs.has('cal') && h('p', { class: 'err', style: 'margin:-8px 0 12px' }, '양력인지 음력인지 골라 주세요.'),
         h('div', { class: 'f' }, h('span', { class: 'lab' }, '태어난 시각'),
           h('div', { class: 'timerow' },
-            h('input', { type: 'time', value: f.birthTime, disabled: f.noTime, class: errs.has('btime') ? 'bad' : '', 'aria-label': '태어난 시각',
-              on: { input: (e) => { f.birthTime = e.target.value; clearErr('btime', e.target); } } }),
+            h('input', { type: 'text', value: f.birthTime, disabled: f.noTime, class: errs.has('btime') ? 'bad' : '', 'aria-label': '태어난 시각',
+              placeholder: '예) 1520 또는 오후 3시 20분', maxlength: 14,
+              on: { input: (e) => { f.birthTime = e.target.value; clearErr('btime', e.target); readTime.textContent = timeRead(); } } }),
             h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: f.noTime,
               on: { change: (e) => { f.noTime = e.target.checked; errs.delete('btime'); render(); } } }), '시각을 몰라요'))),
-        errs.has('btime') && h('p', { class: 'err', 'data-err': 'btime', style: 'margin:-8px 0 12px' }, '태어난 시각을 넣거나 \'시각을 몰라요\'를 골라 주세요.'),
+        readTime,
+        errs.has('btime') && h('p', { class: 'err', 'data-err': 'btime', style: 'margin:-8px 0 12px' }, f.birthTime.trim() ? '태어난 시각을 1520 이나 오후 3시 20분처럼 적어 주세요.' : '태어난 시각을 적거나 \'시각을 몰라요\'를 골라 주세요.'),
         h('div', { class: 'f' }, h('span', { class: 'lab' }, '성별'),
           pick([['m', '남성 (乾)'], ['f', '여성 (坤)']], 'sex')),
         errs.has('sex') && h('p', { class: 'err', style: 'margin:-8px 0 12px' }, '성별을 골라 주세요.')),
