@@ -33,7 +33,8 @@ export const DEFAULTS = {
     6: [],
   },
   slotMin: 60,     // 한 칸 길이(분)
-  daysAhead: 21,   // 오늘부터 며칠 앞까지 받을지
+  daysAhead: 90,   // 오늘부터 며칠 앞까지 받을지 — 석 달(2026-12-18 사용자 "12월 1월 2월 3월까지는"). 규칙은 92일까지 받는다
+  v: 2,            // 설정 판 — 2 보다 낮게 저장된 설정은 토·일 쉼과 90일을 기본값으로 덮는다(store.js mergeSettings)
   leadHours: 3,    // 지금부터 몇 시간 뒤 칸부터 받을지
   closed: [],      // 쉬는 날 'YYYYMMDD'
   notice: '예약을 바꾸거나 취소하실 때는 문자로 알려 주세요.',

@@ -200,7 +200,7 @@ function settingsView() {
         if (p > 0) prices[name] = p;
       }
       const text = (k, max) => ref[k].value.trim().slice(0, max);
-      const next = { types, prices, birthRequired: (s.birthRequired || []).filter((t) => types.includes(t)), methods: list(ref.methods.value), weekly,
+      const next = { v: 2, types, prices, birthRequired: (s.birthRequired || []).filter((t) => types.includes(t)), methods: list(ref.methods.value), weekly,
         payHours: num('payHours', 0, 72), account: { bank: text('bank', 20), number: text('accNo', 30), holder: text('holder', 20) },
         refund: ref.refund.value.split('\n').map((x) => x.trim().slice(0, 100)).filter(Boolean).slice(0, 6),
         slotMin: num('slotMin', 15, 240), daysAhead: num('daysAhead', 1, 90), leadHours: num('leadHours', 0, 72),
