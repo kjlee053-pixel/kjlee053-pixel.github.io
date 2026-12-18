@@ -1,6 +1,7 @@
 // 손님 예약 화면. ?demo=1 이면 저장하지 않는 시험용, ?from=sms 처럼 붙이면 어디서 왔는지 예약에 남는다
 import { openStore } from './store.js';
-import { dayList, slotList, dayLabel, makeBooking, normPhone, won, priceOf, payOn, dueLabel } from './slots.js';
+import { monthCal } from './cal.js';
+import { dayList, slotList, dayLabel, makeBooking, normPhone, won, priceOf, payOn, dueLabel, kstParts, ymdOf } from './slots.js';
 
 const qs = new URLSearchParams(location.search);
 const DEMO = qs.get('demo') === '1';
@@ -21,7 +22,7 @@ function h(tag, attrs = {}, ...kids) {
 
 let store, settings, days, taken = new Set(), stayDays = new Set();
 const f = { type: '', method: '', day: '', slot: null, name: '', phone: '', birthDate: '', cal: '', birthTime: '', noTime: false, sex: '', memo: '', agree: false, payer: '', agreePay: false };
-let errs = new Set(), busy = false, msg = '';
+let errs = new Set(), busy = false, msg = '', calYm = '';   // calYm: 달력에 보이는 달
 
 async function start() {
   if (DEMO) { const m = document.getElementById('mode'); m.textContent = '시험용 · 저장 안 됨'; m.classList.add('demo'); }
@@ -91,25 +92,18 @@ function chipRow(list, cur, set, errKey) {
     h('button', { type: 'button', class: 'chip', 'aria-pressed': String(cur === v), on: { click: () => { set(v); errs.delete(errKey); render(); } } }, v)));
 }
 
-function render() {
-  const keepX = app.querySelector('.days')?.scrollLeft || 0;
-  draw();
-  const row = app.querySelector('.days');
-  if (row) row.scrollLeft = keepX;
-}
+function render() { draw(); }
 
 function draw() {
   const now = Date.now();
   const slots = f.day ? slotList(settings, f.day, now, taken, stayDays) : [];
   if (f.slot && !slots.some((s) => s.id === f.slot.id && s.state === 'free')) f.slot = null;
 
-  const dayRow = h('div', { class: 'days', role: 'group', 'aria-label': '날짜' }, days.map((d) => {
-    const free = d.open && slotList(settings, d.ymd, now, taken, stayDays).some((s) => s.state === 'free');
-    return h('button', { type: 'button', class: 'day' + (d.wd === 0 ? ' sun' : ''), disabled: !free, 'aria-pressed': String(f.day === d.ymd),
-      'aria-label': `${dayLabel(d.ymd)}${free ? '' : ' 예약 불가'}`,
-      on: { click: () => { f.day = d.ymd; f.slot = null; render(); } } },
-      h('span', { class: 'w' }, d.wdName), h('span', { class: 'n' }, d.d), h('span', { class: 'mo' }, `${d.m}월`));
-  }));
+  const todayYmd = ymdOf(kstParts(now));
+  const dayRow = monthCal(h, days, calYm || (f.day || days[0].ymd).slice(0, 6), { sel: f.day, today: todayYmd,
+    ok: (d) => d.open && slotList(settings, d.ymd, now, taken, stayDays).some((s) => s.state === 'free'),
+    onPick: (ymd) => { f.day = ymd; f.slot = null; render(); },
+    onMonth: (ym) => { calYm = ym; render(); } });
 
   const timeBox = !f.day ? h('p', { class: 'hint' }, '예약할 수 있는 날이 없어요. 문자로 문의해 주세요.')
     : slots.length === 0 ? h('p', { class: 'hint' }, '이 날은 쉬어요.')

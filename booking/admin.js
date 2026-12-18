@@ -2,6 +2,7 @@
 import { openStore, configured } from './store.js';
 import { dayList, slotList, dayLabel, timeLabel, parseRanges, formatRanges, kstParts, kstMs, ymdOf, won, dueLabel, LIMIT } from './slots.js';
 import { DEFAULTS } from './config.js';
+import { monthCal } from './cal.js';
 
 const DEMO = new URLSearchParams(location.search).get('demo') === '1';
 const app = document.getElementById('app');
@@ -21,7 +22,7 @@ function h(tag, attrs = {}, ...kids) {
 }
 
 let store, adm, settings, user = null, tab = 'list';
-let bookings = [], slots = new Map(), blockDay = '', unsub = [];
+let bookings = [], slots = new Map(), blockDay = '', blockYm = '', unsub = [];
 let denied = false;
 let saveMsg = '';
 let busyInfo = { days: [] }, icalCfg = null, icalMsg = '';
@@ -139,8 +140,8 @@ function blockView() {
   const list = blockDay ? slotList({ ...settings, leadHours: 0 }, blockDay, Date.now(), new Set()) : [];
   return h('div', {},
     h('p', { class: 'hint', style: 'margin:18px 0 12px' }, '개인 일정이 있는 시간을 눌러 막아 두면 손님 화면에서 고를 수 없어요. 다시 누르면 풀려요. 하루를 통째로 쉬려면 설정의 쉬는 날에 적어 주세요.'),
-    h('div', { class: 'days' }, ds.map((d) => h('button', { type: 'button', class: 'day' + (d.wd === 0 ? ' sun' : ''), disabled: !d.open, 'aria-pressed': String(d.ymd === blockDay),
-      on: { click: () => { blockDay = d.ymd; render(); } } }, h('span', { class: 'w' }, d.wdName), h('span', { class: 'n' }, d.d), h('span', { class: 'mo' }, `${d.m}월`)))),
+    monthCal(h, ds, blockYm || blockDay.slice(0, 6), { sel: blockDay, today: ymdOf(kstParts(Date.now())), ok: (d) => d.open,
+      onPick: (ymd) => { blockDay = ymd; render(); }, onMonth: (ym) => { blockYm = ym; render(); } }),
     stay.size > 0 && h('p', { class: 'hint' }, '흐린 날 가운데 숙소 손님이 머무는 날은 손님 화면에서도 고를 수 없어요.'),
     h('p', { style: 'font-weight:700;margin:14px 0 8px' }, blockDay ? dayLabel(blockDay) : ''),
     list.length === 0 ? h('p', { class: 'hint' }, '이 날은 쉬어요.') :
