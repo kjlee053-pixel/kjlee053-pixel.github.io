@@ -289,7 +289,7 @@ function icalSection() {
     h('p', { class: 'hint', style: 'margin:0 0 14px' }, '넣은 링크를 서버가 30분마다 읽어, 숙소에 손님이 있는 날을 예약 화면에서 회색으로 막아요. 링크가 없는 곳의 예약은 위 쉬는 날에 적어 주세요.'),
     h('p', { style: 'font-weight:600;margin:0 0 4px;font-size:15px' }, '어머님 구글 캘린더'),
     h('p', { class: 'hint', style: 'margin:0 0 8px' }, '일정이 적힌 때만 막아요. 서버가 캘린더를 바로 읽어요.'),
-    h('p', { class: 'hint', style: 'margin:0 0 4px' }, '① 그 캘린더의 설정 → \'특정 사용자와 공유\'에 아래 서버 계정을 \'모든 일정 세부정보 보기\'로 추가해요.'),
+    h('p', { class: 'hint', style: 'margin:0 0 4px' }, '① 그 캘린더의 설정 → \'특정 사용자와 공유\'에 아래 서버 계정을 \'일정 세부정보 보기\'로 추가해요.'),
     gcalSt.account ? h('p', { style: 'margin:0 0 8px;font-size:14px' }, '서버 계정 ', h('code', {}, gcalSt.account)) : null,
     h('p', { class: 'hint', style: 'margin:0 0 8px' }, '② 같은 설정 화면 \'캘린더 통합\'의 캘린더 ID 를 아래에 넣어요.'),
     ita,
