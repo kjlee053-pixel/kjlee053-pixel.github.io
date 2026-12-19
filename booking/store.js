@@ -9,7 +9,7 @@
 //                              price(상담료)·payer(입금자 이름), claimed(손님이 [입금했어요]를 누름 — 서버가 기한으로 풀지 않는다), ck(열쇠)·ckv(누를 때 보낸 열쇠)
 //   booking_busy/public        숙소(마음엔뜰) 손님이 머무는 날 { days:[YYYYMMDD], report, updatedAt }. 서버(functions/booking_ical)가 쓴다
 //   booking_private/gcal       상담 일정을 적을 구글 캘린더 { calendarId }, gcal_status 는 서버가 적는 연결 결과. 관리자만
-//   booking_private/ical       숙소 달력 iCal 링크 { urls(숙박 사이트), calendarUrls(어머님 구글 캘린더), blockCheckout }. 관리자만
+//   booking_private/ical       숙소 달력 iCal 링크 { urls(숙박 사이트), calendarUrls(어머님 구글 캘린더 iCal), calendarIds(서버가 바로 읽는 캘린더), blockCheckout }. 관리자만
 import { FIREBASE, DEFAULTS, APPCHECK_SITE_KEY } from './config.js';
 import { busyOf } from './slots.js';
 
@@ -130,7 +130,7 @@ async function fireStore() {
       unblock(id) { return fs.deleteDoc(fs.doc(slotsCol, id)); },
       saveSettings(s) { return fs.setDoc(SET, packSettings(s)); },
       watchBusy(cb, onErr) { return fs.onSnapshot(BUSY, (s) => cb(s.exists() ? s.data() : {}), onErr); },
-      async ical() { const s = await fs.getDoc(ICAL); return s.exists() ? s.data() : { urls: [], calendarUrls: [], blockCheckout: true }; },
+      async ical() { const s = await fs.getDoc(ICAL); return s.exists() ? s.data() : { urls: [], calendarUrls: [], calendarIds: [], blockCheckout: true }; },
       saveIcal(v) { return fs.setDoc(ICAL, v); },
       // 상담 일정을 적을 사장님 구글 캘린더 — 서버(functions/booking_gcal)가 예약마다 일정을 만든다
       async gcal() { const s = await fs.getDoc(GCAL); return s.exists() ? s.data().calendarId || '' : ''; },
@@ -216,7 +216,7 @@ function demoStore() {
       async gcal() { return gcalId; },
       async saveGcal(v) { gcalId = v; gcalSt = { ok: !!v, note: v ? '캘린더에 연결됐어요' : '캘린더 ID 가 비어 있어요', account: 'server-account@example.iam.gserviceaccount.com', at: '시험용' }; fire(); },
       watchGcalStatus(cb) { const f = () => cb(gcalSt); listeners.add(f); f(); return () => listeners.delete(f); },
-      async saveIcal(v) { ical = v; const all = [...v.urls.map(() => 'stay'), ...(v.calendarUrls || []).map(() => 'calendar')]; busy = { ...busy, report: all.map((kind, i) => ({ n: i + 1, kind, ok: true, days: busy.days.length })) }; fire(); },
+      async saveIcal(v) { ical = v; const all = [...v.urls.map(() => 'stay'), ...(v.calendarUrls || []).map(() => 'calendar'), ...(v.calendarIds || []).map(() => 'api')]; busy = { ...busy, report: all.map((kind, i) => ({ n: i + 1, kind, ok: true, days: busy.days.length })) }; fire(); },
     };
   };
   return st;
