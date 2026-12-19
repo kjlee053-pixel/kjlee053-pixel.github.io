@@ -6,7 +6,7 @@
 //                                   (이름·연락처는 없다). 문서 id 가 칸이라 같은 칸에 두 예약이 들어갈 수 없다
 //   bookings/{id}              예약 내용. 손님은 새로 쓰기만, 읽기·고치기·지우기는 관리자만
 //                              status: new(선입금이면 입금 대기) · ok(확정) · expired(입금 기한이 지나 서버가 칸을 풂).
-//                              price(상담료)·payer(입금자 이름), claimed(손님이 [입금했어요]를 누름 — 서버가 기한으로 풀지 않는다)
+//                              price(상담료)·payer(입금자 이름), claimed(손님이 [입금했어요]를 누름 — 서버가 기한으로 풀지 않는다), ck(열쇠)·ckv(누를 때 보낸 열쇠)
 //   booking_busy/public        숙소(마음엔뜰) 손님이 머무는 날 { days:[YYYYMMDD], report, updatedAt }. 서버(functions/booking_ical)가 쓴다
 //   booking_private/gcal       상담 일정을 적을 구글 캘린더 { calendarId }, gcal_status 는 서버가 적는 연결 결과. 관리자만
 //   booking_private/ical       숙소 달력 iCal 링크 { urls(숙박 사이트), calendarUrls(어머님 구글 캘린더), blockCheckout }. 관리자만
@@ -66,26 +66,39 @@ async function fireStore() {
   const takenFrom = (snap) => new Set(snap.docs.map((d) => d.id));
   const rangeQ = (a, b) => fs.query(slotsCol, fs.where(fs.documentId(), '>=', a + '-0000'), fs.where(fs.documentId(), '<=', b + '-2359'));
 
+  const keys = new Map();   // 이 화면에서 만든 예약의 열쇠 — 화면을 닫으면 사라진다
+  const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join('');
   const st = {
     demo: false,
     async settings() { const s = await fs.getDoc(SET); return mergeSettings(s.exists() ? s.data() : null); },
     async taken(fromYmd, toYmd) { return takenFrom(await fs.getDocs(rangeQ(fromYmd, toYmd))); },
     async busy() { const s = await fs.getDoc(BUSY); return busyOf(s.exists() ? s.data() : null); },
     // 칸과 예약을 한 번에 쓴다. 칸이 이미 있으면 규칙이 막아 permission-denied → 'taken'
+    // 예약에는 이 화면만 아는 열쇠(ck)를 함께 넣는다 — 칸 문서에 예약 id 가 보여도 남이 [입금했어요]를 대신 찍지 못한다(2026-12-19)
     async book(data) {
-      const ref = fs.doc(bookCol);
-      const b = fs.writeBatch(db);
-      b.set(fs.doc(slotsCol, data.slot), { bookingId: ref.id, day: data.day });
       const { atMs, ...rest } = data;
-      b.set(ref, { ...rest, at: fs.Timestamp.fromMillis(atMs), status: 'new', createdAt: fs.serverTimestamp() });
-      try { await b.commit(); } catch (e) {
-        if (e && e.code === 'permission-denied') throw new Error('taken');
-        throw e;
+      const write = (ck) => {
+        const ref = fs.doc(bookCol);
+        const b = fs.writeBatch(db);
+        b.set(fs.doc(slotsCol, data.slot), { bookingId: ref.id, day: data.day });
+        b.set(ref, { ...rest, ...(ck ? { ck } : {}), at: fs.Timestamp.fromMillis(atMs), status: 'new', createdAt: fs.serverTimestamp() });
+        return b.commit().then(() => { if (ck) keys.set(ref.id, ck); return ref.id; });
+      };
+      const denied = (e) => e && e.code === 'permission-denied';
+      try { return await write(newKey()); } catch (e) {
+        if (!denied(e)) throw e;
+        // 규칙이 아직 옛것이면 열쇠 칸을 막는다 — 열쇠 없이 한 번 더. 그래도 막히면 칸이 찬 것
+        try { return await write(null); } catch (e2) {
+          if (denied(e2)) throw new Error('taken');
+          throw e2;
+        }
       }
-      return ref.id;
     },
-    // 손님이 [입금했어요]를 누름 — 규칙이 이 한 칸만 바꾸게 한다
-    claim(id) { return fs.updateDoc(fs.doc(bookCol, id), { claimed: true }); },
+    // 손님이 [입금했어요]를 누름 — 규칙이 claimed 와 열쇠 확인 칸만 바꾸게 한다
+    claim(id) {
+      const ref = fs.doc(bookCol, id), ck = keys.get(id);
+      return ck ? fs.updateDoc(ref, { claimed: true, ckv: ck }) : fs.updateDoc(ref, { claimed: true });
+    },
   };
 
   // 관리 화면만 쓰는 것 — 로그인 모듈은 이때 불러온다
